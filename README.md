@@ -9,6 +9,8 @@ protocol behind AirScan™ (AirPrint™ scanning) and Mopria™ Scan: read what 
 network scanner can do, check settings against it, scan from the glass or the
 feeder (duplex too) and get the pages back or written to files.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 **[Documentation](https://deckyard.github.io/deck-escl/)**
 
 ## Install
