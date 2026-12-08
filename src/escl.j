@@ -890,7 +890,7 @@ func jobUrl(s as Scanner, location as string) {
  */
 func send(s as Scanner, method as string, url as string, body as string, maxBytes as int) {
     def headers as map of string to string init requestHeaders($s, $url, $body);
-    def tls as http.TlsOptions init http.TlsOptions{
+    def tls as net.TLSOptions init net.TLSOptions{
         skipVerify: $s.options.skipVerify,
         caCert: $s.options.caCert
     };
@@ -998,7 +998,7 @@ func authority(url as string) {
  * @param body {string} the request body
  * @param o {Options} the scanner's options
  * @param maxBytes {int} the largest response body accepted
- * @param tls {http.TlsOptions} the TLS options
+ * @param tls {net.TLSOptions} the TLS options
  * @return {http.BytesResponse} the response
  * @throws {Error} kind "timeout" at the deadline, or whatever the request throws
  */
@@ -1009,7 +1009,7 @@ func requestBefore(
     body as string,
     o as Options,
     maxBytes as int,
-    tls as http.TlsOptions) {
+    tls as net.TLSOptions) {
     def t as task of http.BytesResponse init spawn {
         return http.sendBytes(
             $method,
@@ -2927,16 +2927,13 @@ func usable(url as string) {
 # httpOptions is the http.Options a positional timeout, body cap and TLS
 # setting stand for: a timeout of 0 means no idle timeout, as it did for the
 # positional calls.
-func httpOptions(timeoutMs as int, maxBytes as int, tls as http.TlsOptions) {
+func httpOptions(timeoutMs as int, maxBytes as int, tls as net.TLSOptions) {
     def o as http.Options;
     $o.timeoutMs = $timeoutMs;
     if ($timeoutMs == 0) {
         $o.timeoutMs = math.MAX_INT;
     }
     $o.maxBytes = $maxBytes;
-    def t as net.TLSOptions;
-    $t.skipVerify = $tls.skipVerify;
-    $t.caCert = $tls.caCert;
-    $o.tlsOptions = $t;
+    $o.tlsOptions = $tls;
     return $o;
 }
