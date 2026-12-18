@@ -96,9 +96,9 @@ its message. A scanner that still answers 503 when `busyWaitMs` runs out is
 an `EsclError` with status 503 and its `Retry-After`, not a timeout: it
 answered.
 
-`scanpdf` rethrows an `EsclError` by rebuilding it from its fields, so it
-works on interpreters where a caught struct from another module loses its
-identity (fixed in M28.56).
+`scanpdf` rethrows an `EsclError` by rebuilding it from its fields. Every
+interpreter at the floor keeps a caught struct's identity (M28.56), so a
+plain `throw $e` would do too.
 
 ## Security and limits
 
@@ -141,16 +141,15 @@ treated as untrusted.
 ## Known limitations and open questions
 
 - Fixtures should be replaced with captures from real devices.
-- Pages are held in memory; streaming them to disk waits for streaming
-  responses in `http` (M30.9).
+- Pages are held in memory; streaming them to disk needs `http.openStream`
+  (0.29.0, above the floor).
 - Only four adjustments are offered.
 
 ## Dependencies on the interpreter
 
-Floor `>=0.28.0` (the calls 0.29.0 removes are replaced by their 0.28.0 forms), capability `net`, for the UTF-8 codecs of
-`encoding.encode` / `decode` and `strings.replicate`. From 0.26.0 it relies
-on `fs.writeNew` taking bytes and refusing links, and `http` sending a
-caller's `Host` header. From the
-milestones: M28.56 (a thrown module struct keeps its identity, found by this
-deck), M28.57 (the error conventions) and M28.65 (transport failures as
-`net.NetError`, passed on).
+Floor `>=0.29.0`, capability `net`, for declared return types on the
+exported functions, `http.sendBytes` and `binary.fromUint`. It relies on `fs.writeNew` taking bytes and refusing links,
+and `http` sending a caller's `Host` header. From the milestones: M28.56 (a
+thrown module struct keeps its identity, found by this deck), M28.57 (the
+error conventions) and M28.65 (transport failures as `net.NetError`, passed
+on).
