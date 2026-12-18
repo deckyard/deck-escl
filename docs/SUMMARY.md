@@ -7,7 +7,9 @@
 
 # Guides
 
+- [Finding the scanner](discovery.md)
 - [Scanning](scanning.md)
+- [Errors](errors.md)
 
 # Reference
 
