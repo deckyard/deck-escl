@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for escl: jennifer test src/escl_test.j
@@ -104,8 +104,10 @@ def const EPSON_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
           </DocumentFormats>
           <SupportedResolutions>
             <ResolutionRange>
-              <XResolutionRange><Min>50</Min><Max>600</Max><Normal>300</Normal><Step>50</Step></XResolutionRange>
-              <YResolutionRange><Min>50</Min><Max>600</Max><Normal>300</Normal><Step>50</Step></YResolutionRange>
+              <XResolutionRange><Min>50</Min><Max>600</Max><Normal>300</Normal>' +
+    '<Step>50</Step></XResolutionRange>
+              <YResolutionRange><Min>50</Min><Max>600</Max><Normal>300</Normal>' +
+    '<Step>50</Step></YResolutionRange>
             </ResolutionRange>
           </SupportedResolutions>
         </SettingProfile>
@@ -130,8 +132,10 @@ def const EPSON_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
           <DocumentFormats><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat></DocumentFormats>
           <SupportedResolutions>
             <DiscreteResolutions>
-              <DiscreteResolution><XResolution>200</XResolution><YResolution>200</YResolution></DiscreteResolution>
-              <DiscreteResolution><XResolution>300</XResolution><YResolution>300</YResolution></DiscreteResolution>
+              <DiscreteResolution><XResolution>200</XResolution><YResolution>200</YResolution>' +
+    '</DiscreteResolution>
+              <DiscreteResolution><XResolution>300</XResolution><YResolution>300</YResolution>' +
+    '</DiscreteResolution>
             </DiscreteResolutions>
           </SupportedResolutions>
         </SettingProfile>
@@ -536,10 +540,12 @@ func testParseCapabilitiesRefusesBadDocuments() {
     def cases as map of string to string init {
         "<a>": "malformed XML",
         "<scan:ScannerStatus xmlns:scan='u'/>": "expected a ScannerCapabilities document",
-        "<ScannerCapabilities><Version>2.0</Version></ScannerCapabilities>": "no platen and no feeder"
+        "<ScannerCapabilities><Version>2.0</Version>" +
+            "</ScannerCapabilities>": "no platen and no feeder"
     };
     $cases[$caps + "<MaxWidth>2550</MaxWidth>" + $end] = "lack MaxWidth or MaxHeight";
-    $cases[$caps + "<MaxWidth>-1</MaxWidth><MaxHeight>9</MaxHeight>" + $end] = "<MaxWidth> must be a number";
+    $cases[$caps + "<MaxWidth>-1</MaxWidth><MaxHeight>9</MaxHeight>" +
+        $end] = "<MaxWidth> must be a number";
     for (def text in $cases) {
         def msg as string init "";
         def kind as string init "";
@@ -790,7 +796,8 @@ func testJamAbortsAndCancels() {
     def seen as list of Seen init stopFake($f);
     testing.assertEqual(
         $msg,
-        "escl: the scanner aborted the job after 1 page(s) (JobCanceledBySystem), feeder: ScannerAdfJam");
+        "escl: the scanner aborted the job after 1 page(s) (JobCanceledBySystem), feeder: " +
+            "ScannerAdfJam");
     testing.assertEqual($seen[6].method, "DELETE");
     testing.assertEqual($seen[6].path, "/eSCL/ScanJobs/42");
 }
@@ -852,7 +859,8 @@ func testRefusedJob() {
     stopFake($f);
     testing.assertEqual(
         $msg,
-        "escl: the scanner refused the job (HTTP 409): it is busy, or the input is empty: \"Conflict\"");
+        "escl: the scanner refused the job (HTTP 409): it is busy, or the input is empty: " +
+            "\"Conflict\"");
 }
 
 func testBusyScannerGivesUp() {
@@ -1447,11 +1455,13 @@ func adjustableCaps() {
         $x,
         "<scan:MaxScanRegions>",
         "<scan:ContrastSupport><scan:Min>0</scan:Min><scan:Max>2000</scan:Max>" +
-            "<scan:Normal>1000</scan:Normal><scan:Step>1</scan:Step></scan:ContrastSupport><scan:MaxScanRegions>");
+            "<scan:Normal>1000</scan:Normal><scan:Step>1</scan:Step></scan:ContrastSupport>" +
+            "<scan:MaxScanRegions>");
     $x = strings.replace(
         $x,
         "<scan:MaxScanRegions>",
-        "<scan:SharpenSupport><scan:Min>5</scan:Min><scan:Max>1</scan:Max></scan:SharpenSupport><scan:MaxScanRegions>");
+        "<scan:SharpenSupport><scan:Min>5</scan:Min><scan:Max>1</scan:Max></scan:SharpenSupport>" +
+            "<scan:MaxScanRegions>");
     return parseCapabilities($x);
 }
 
@@ -1566,7 +1576,8 @@ func testImageInfo() {
     def info as string init "<scan:ScanImageInfo xmlns:scan=\"" + SCAN_NS + "\" xmlns:pwg=\"" +
         PWG_NS + "\">" +
         "<pwg:JobUri>/eSCL/ScanJobs/7</pwg:JobUri><scan:ActualWidth>2480</scan:ActualWidth>" +
-        "<scan:ActualHeight>3508</scan:ActualHeight><scan:ActualBytesPerLine>7440</scan:ActualBytesPerLine>" +
+        "<scan:ActualHeight>3508</scan:ActualHeight>" +
+        "<scan:ActualBytesPerLine>7440</scan:ActualBytesPerLine>" +
         "</scan:ScanImageInfo>";
     def f as Fake init fake([xmlReply($info), bareReply(404)]);
     def s as Scanner init on($f);
@@ -1657,7 +1668,7 @@ func testQueriesAreNotAnswers() {
     testing.assertEqual(len(absorb($empty, $asQuery).ptrs), 0);
 }
 
-# --- second review --------------------------------------------------------
+# --- hostile network input ------------------------------------------------
 
 /**
  * One scanner's full answer.
@@ -1697,7 +1708,8 @@ func testLongTxtValuesAreNotCut() {
 
 func testTabInAnInstanceName() {
     def empty as Records init Records{ptrs: [], srvs: {}, txts: {}, addrs: {}, count: 0};
-    def found as list of Found init assemble(absorb($empty, scannerAnswer("Desk\tScanner", "eSCL")));
+    def found as list of Found init assemble(
+        absorb($empty, scannerAnswer("Desk\tScanner", "eSCL")));
     testing.assertEqual(len($found), 1);
     testing.assertEqual($found[0].name, "Desk?Scanner");
 }
@@ -1801,7 +1813,7 @@ func testFuzzedAnswersFailOnlyAsEscl() {
     testing.assertEqual($odd, []);
 }
 
-# --- independent review ---------------------------------------------------
+# --- device limits and deadlines ------------------------------------------
 
 /**
  * The method and path of each request.
@@ -1854,7 +1866,8 @@ func testScanSettingsDocumentIsPinned() {
     $st.intent = "";
     $st.adjust = {};
     def want as string init '<?xml version="1.0" encoding="UTF-8"?>
-<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+<scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" ' +
+        'xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
   <pwg:Version>2.6</pwg:Version>
   <pwg:ScanRegions pwg:MustHonor="true">
     <pwg:ScanRegion>
@@ -2026,7 +2039,8 @@ func testJobBytesAreCapped() {
     def seen as list of Seen init stopFake($f);
     testing.assertEqual(
         $msg,
-        "escl: the job's pages add up to more than 10 bytes; raise Options.maxJobBytes for larger jobs");
+        "escl: the job's pages add up to more than 10 bytes; raise Options.maxJobBytes for " +
+            "larger jobs");
     testing.assertEqual($seen[5].method, "DELETE");
     testing.assertEqual(scanner("h").options.maxJobBytes, DEFAULT_MAX_JOB_BYTES);
 }
@@ -2125,7 +2139,7 @@ func testADanglingLinkIsNotWrittenThrough() {
     testing.assertFalse(fs.exists($dir + "/missing-target"));
 }
 
-# --- third review ---------------------------------------------------------
+# --- hosts, mDNS and hostile documents ------------------------------------
 
 func testHostAlwaysCarriesThePort() {
     testing.assertEqual(authority("http://10.0.0.5/eSCL/ScannerStatus"), "10.0.0.5:80");
@@ -2223,8 +2237,8 @@ func testPageContentTypeIsChecked() {
         bytes: 0,
         platen: false
     };
-    # Refused by escl's own check, or before it by an http module that rejects
-    # control characters in a header (after Jennifer 0.26.0); either way kind
+    # Refused by escl's own check, or before it by the http module, which
+    # rejects control characters in a header; either way kind
     # "escl", and the escape sequence never reaches the message.
     def kind as string init "";
     def msg as string init "";
@@ -2332,7 +2346,8 @@ func testALoginInTheAddressIsNotEchoed() {
     }
     testing.assertEqual(
         $msg2,
-        "escl: put a login in Options.username and Options.password, not in the address \"...@10.0.0.5\"");
+        "escl: put a login in Options.username and Options.password, not in the address " +
+            "\"...@10.0.0.5\"");
 }
 
 func testBidiControlsAreNeutralised() {

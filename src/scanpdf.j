@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 # pragma-jennifer-capability: net
 
 /**
@@ -62,8 +62,7 @@ func fail(message as string) {
 
 /**
  * Throw an escl error with its fields given, to rethrow a caught one with
- * more text: a caught `escl.EsclError` does not pass as a parameter of that
- * type (jennifer at 0.26.0-dev).
+ * more text.
  *
  * @param message {string} the whole message
  * @param status {int} the HTTP status, 0 for none
@@ -221,7 +220,8 @@ func pngSize(data as bytes, n as int) {
         } elseif (not $seenData) {
             $before = $before + 1;
             if ($before > MAX_CHUNKS) {
-                failLimit("page {$n} is a PNG with more than {MAX_CHUNKS} chunks before its image data");
+                failLimit("page {$n} is a PNG with more than {MAX_CHUNKS} chunks before its " +
+                    "image data");
             }
         }
         $chunks = $chunks + 1;
@@ -254,7 +254,8 @@ func jpegSize(data as bytes, n as int) {
     while (true) {
         $segments = $segments + 1;
         if ($segments > MAX_SEGMENTS) {
-            failLimit("page {$n} is a JPEG with more than {MAX_SEGMENTS} segments before its frame header");
+            failLimit("page {$n} is a JPEG with more than {MAX_SEGMENTS} segments before its " +
+                "frame header");
         }
         if ($at + 4 > len($data) or $data[$at] != 255) {
             fail("page {$n} is a malformed JPEG");
@@ -318,12 +319,14 @@ func passOn(e as Error, context as string) {
  * @param pages {list of escl.Page} JPEG or PNG pages, as `escl.scan` returns them
  * @param resolution {int} the dpi they were scanned at, 1 to 10000
  * @return {bytes} the PDF file
- * @throws {Error} kind "escl" if there are no pages, a page is not JPEG or PNG, or the PDF cannot be built
- * @throws {Error} kind "limit" if a page is past a cap (escl's own header budgets, or the pdf module's)
+ * @throws {Error} kind "escl" if there are no pages, a page is not JPEG or PNG, or the PDF cannot
+ *   be built
+ * @throws {Error} kind "limit" if a page is past a cap (escl's own header budgets, or the pdf
+ *   module's)
  * @example
  *   def doc as bytes init scanpdf.build(escl.scan($s, $st), $st.resolution);
  */
-export func build(pages as list of escl.Page, resolution as int) {
+export func build(pages as list of escl.Page, resolution as int) as bytes {
     if ($resolution < 1 or $resolution > 10000) {
         fail("the resolution must be 1 to 10000 dpi, got {$resolution}");
     }
@@ -387,11 +390,13 @@ export func build(pages as list of escl.Page, resolution as int) {
  * @param st {escl.Settings} what to scan
  * @param path {string} the PDF file to create
  * @return {int} the number of pages
- * @throws {Error} kind "escl" as `escl.scan` and `build`, or if the file exists or cannot be written
+ * @throws {Error} kind "escl" as `escl.scan` and `build`, or if the file exists or cannot be
+ *   written
  */
-export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) {
+export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as int {
     if ($st.format != "image/jpeg" and $st.format != "image/png") {
-        fail("scanToPdf scans JPEG or PNG pages and binds them; set the format to image/jpeg or image/png, got " +
+        fail("scanToPdf scans JPEG or PNG pages and binds them; set the format to image/jpeg or " +
+            "image/png, got " +
             quoted($st.format));
     }
     claim($path);
