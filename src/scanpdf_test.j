@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * White-box tests for scanpdf: jennifer test src/scanpdf_test.j
@@ -19,7 +19,8 @@ use task;
 use testing;
 use time;
 
-def const CAPS as string init '<scan:ScannerCapabilities xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm"
+def const CAPS as string init '<scan:ScannerCapabilities ' +
+    'xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm"
     xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03">
   <pwg:Version>2.63</pwg:Version>
   <scan:Platen><scan:PlatenInputCaps>
@@ -174,8 +175,10 @@ func serve(srv as httpd.Server, replies as list of bytes) {
 func testScanToPdf() {
     def dir as string init fs.makeTempDir();
     defer fs.removeAll($dir);
-    def status as string init "<scan:ScannerStatus xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
-        "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\"><pwg:State>Idle</pwg:State></scan:ScannerStatus>";
+    def status as string init "<scan:ScannerStatus " +
+        "xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
+        "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\">" +
+        "<pwg:State>Idle</pwg:State></scan:ScannerStatus>";
     def none as bytes;
     def x as bytes init encoding.encode("utf-8", "<post/>");
     def replies as list of bytes init [
@@ -562,8 +565,10 @@ func testScanToPdfNeedsAWritablePlaceFirst() {
 func testScanToPdfKeepsPagesItCannotBind() {
     def dir as string init fs.makeTempDir();
     defer fs.removeAll($dir);
-    def status as string init "<scan:ScannerStatus xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
-        "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\"><pwg:State>Idle</pwg:State></scan:ScannerStatus>";
+    def status as string init "<scan:ScannerStatus " +
+        "xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
+        "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\">" +
+        "<pwg:State>Idle</pwg:State></scan:ScannerStatus>";
     def none as bytes;
     def junk as bytes init encoding.encode("utf-8", "not an image");
     def replies as list of bytes init [
@@ -723,8 +728,10 @@ func testKeptPagesTakeFreeNames() {
 }
 
 /** An idle scanner's status. */
-def const STATUS as string init "<scan:ScannerStatus xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
-    "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\"><pwg:State>Idle</pwg:State></scan:ScannerStatus>";
+def const STATUS as string init "<scan:ScannerStatus " +
+    "xmlns:scan=\"http://schemas.hp.com/imaging/escl/2011/05/03\" " +
+    "xmlns:pwg=\"http://www.pwg.org/schemas/2010/12/sm\">" +
+    "<pwg:State>Idle</pwg:State></scan:ScannerStatus>";
 
 func testErrorTextLosesControlsAndBidi() {
     testing.assertEqual(quoted("a\u202eb\u001b[2J\u061cc"), "\"a?b?[2J?c\"");

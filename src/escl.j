@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 # pragma-jennifer-capability: net
 
 /**
@@ -109,18 +109,28 @@ def const LETTERS as string init "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRST
 /**
  * How to talk to a scanner. The zero value is the default for every field.
  *
- * @field skipVerify {bool} accept any HTTPS certificate (the self-signed one most scanners have); only for a scanner on a network you trust
- * @field caCert {bytes} a PEM certificate to trust for HTTPS, the scanner's own or its CA; safer than `skipVerify`
- * @field timeoutMs {int} how long one read may stall, in ms (0 = `DEFAULT_TIMEOUT_MS`); a page at a high resolution can take a while to arrive
- * @field busyWaitMs {int} how long to keep retrying a scanner that answers 503 (busy, warming up, page not ready), in ms (0 = `DEFAULT_BUSY_WAIT_MS`)
+ * @field skipVerify {bool} accept any HTTPS certificate (the self-signed one most scanners have);
+ *   only for a scanner on a network you trust
+ * @field caCert {bytes} a PEM certificate to trust for HTTPS, the scanner's own or its CA; safer
+ *   than `skipVerify`
+ * @field timeoutMs {int} how long one read may stall, in ms (0 = `DEFAULT_TIMEOUT_MS`); a page at a
+ *   high resolution can take a while to arrive
+ * @field busyWaitMs {int} how long to keep retrying a scanner that answers 503 (busy, warming up,
+ *   page not ready), in ms (0 = `DEFAULT_BUSY_WAIT_MS`)
  * @field retryMs {int} the pause between those retries, in ms (0 = `DEFAULT_RETRY_MS`)
  * @field maxPageBytes {int} the largest page accepted, in bytes (0 = `DEFAULT_MAX_PAGE_BYTES`)
- * @field maxJobBytes {int} the most bytes one job's pages may add up to (0 = `DEFAULT_MAX_JOB_BYTES`); with `maxPages` it bounds what `scan`, `scanEach`, `scanToFiles` and `scanpdf.scanToPdf` hold or write
- * @field deadlineMs {int} the longest one request may take as a whole, in ms (0 = no limit: only `timeoutMs` per read applies, so a scanner sending a byte at a time can stretch a transfer)
- * @field maxPages {int} the most pages one job may give in `scan`, `scanEach`, `scanToFiles` and `scanpdf.scanToPdf` (0 = `DEFAULT_MAX_PAGES`)
+ * @field maxJobBytes {int} the most bytes one job's pages may add up to (0 =
+ *   `DEFAULT_MAX_JOB_BYTES`); with `maxPages` it bounds what `scan`, `scanEach`, `scanToFiles` and
+ *   `scanpdf.scanToPdf` hold or write
+ * @field deadlineMs {int} the longest one request may take as a whole, in ms (0 = no limit: only
+ *   `timeoutMs` per read applies, so a scanner sending a byte at a time can stretch a transfer)
+ * @field maxPages {int} the most pages one job may give in `scan`, `scanEach`, `scanToFiles` and
+ *   `scanpdf.scanToPdf` (0 = `DEFAULT_MAX_PAGES`)
  * @field username {string} a login for scanners that want one (HTTP Basic); `""` for none
  * @field password {string} the password for `username`
- * @field allowPlainAuth {bool} allow sending the login where it is not protected: over plain `http`, or over `https` with `skipVerify`; without it a login needs `https` with a verified certificate
+ * @field allowPlainAuth {bool} allow sending the login where it is not protected: over plain
+ *   `http`, or over `https` with `skipVerify`; without it a login needs `https` with a verified
+ *   certificate
  */
 export def struct Options {
     skipVerify as bool,
@@ -191,7 +201,8 @@ export def struct Adjustment {
  * @field colorModes {list of string} e.g. `BlackAndWhite1`, `Grayscale8`, `RGB24`
  * @field formats {list of string} MIME types, e.g. `image/jpeg`, `application/pdf`
  * @field resolutions {list of int} the discrete resolutions offered with X = Y, ascending
- * @field resolutionRanges {list of Range} the continuous ranges offered with X = Y, one per setting profile that lists one
+ * @field resolutionRanges {list of Range} the continuous ranges offered with X = Y, one per setting
+ *   profile that lists one
  * @field intents {list of string} e.g. `Document`, `Photo`, `TextAndGraphic`
  */
 export def struct Input {
@@ -218,9 +229,12 @@ export def struct Input {
  * @field adminUri {string} the device's web page, `""` if not given
  * @field iconUri {string} an icon URL, `""` if not given
  * @field inputs {list of Input} each input the device has
- * @field feederOptions {list of string} the feeder's `AdfOption`s, e.g. `DetectPaperLoaded`, `Duplex`
- * @field formatExt {bool} the device lists `DocumentFormatExt`, so a request names its format that way too
- * @field adjustments {map of string to Adjustment} the image adjustments offered, keyed by a name in `ADJUSTMENTS` (`Brightness`, ...)
+ * @field feederOptions {list of string} the feeder's `AdfOption`s, e.g. `DetectPaperLoaded`,
+ *   `Duplex`
+ * @field formatExt {bool} the device lists `DocumentFormatExt`, so a request names its format that
+ *   way too
+ * @field adjustments {map of string to Adjustment} the image adjustments offered, keyed by a name
+ *   in `ADJUSTMENTS` (`Brightness`, ...)
  */
 export def struct Capabilities {
     version as string,
@@ -261,7 +275,8 @@ export def struct JobInfo {
  *
  * @field version {string} the eSCL version
  * @field state {string} `Idle`, `Processing`, `Testing`, `Stopped` or `Down`
- * @field adfState {string} the feeder's state, e.g. `ScannerAdfLoaded`, `ScannerAdfEmpty`, `ScannerAdfJam`; `""` if not given
+ * @field adfState {string} the feeder's state, e.g. `ScannerAdfLoaded`, `ScannerAdfEmpty`,
+ *   `ScannerAdfJam`; `""` if not given
  * @field jobs {list of JobInfo} the jobs the scanner remembers
  */
 export def struct Status {
@@ -286,7 +301,8 @@ export def struct Status {
  * @field y {int} the top edge of the scan area, 1/300 inch
  * @field width {int} the scan area's width, 1/300 inch (0 = to the maximum)
  * @field height {int} the scan area's height, 1/300 inch (0 = to the maximum)
- * @field adjust {map of string to int} image adjustments to send, keyed by a name in `ADJUSTMENTS`; one not set keeps the scanner's default
+ * @field adjust {map of string to int} image adjustments to send, keyed by a name in `ADJUSTMENTS`;
+ *   one not set keeps the scanner's default
  */
 export def struct Settings {
     source as string,
@@ -307,7 +323,8 @@ export def struct Settings {
  *
  * @field scanner {Scanner} the scanner it runs on
  * @field url {string} the job's absolute URL, no trailing slash
- * @field pages {int} how many pages have been fetched; `scan` counts them, a caller of `nextPage` may too
+ * @field pages {int} how many pages have been fetched; `scan` counts them, a caller of `nextPage`
+ *   may too
  * @field bytes {int} how many bytes those pages hold
  * @field platen {bool} a platen job: one sheet, so `nextPage` ends it once `pages` counts one
  */
@@ -343,7 +360,8 @@ export def struct Page {
  * @field root {string} the eSCL root path, from TXT `rs` (`eSCL` when absent)
  * @field model {string} TXT `ty`, the make and model, `""` if absent
  * @field uuid {string} TXT `UUID`, `""` if absent
- * @field url {string} the address to give `scanner`: the IPv4 address when known, else the host name
+ * @field url {string} the address to give `scanner`: the IPv4 address when known, else the host
+ *   name
  */
 export def struct Found {
     name as string,
@@ -434,8 +452,10 @@ def struct Reply {
  *
  * @field kind {string} always `"escl"`
  * @field message {string} `escl: <what went wrong>`
- * @field status {int} the HTTP status the scanner answered (401, 409, 503, ...); 0 when the failure is not a refused request
- * @field retryAfterMs {int} the reply's `Retry-After` in ms when it gave one in seconds (a busy scanner, 503); -1 if none
+ * @field status {int} the HTTP status the scanner answered (401, 409, 503, ...); 0 when the failure
+ *   is not a refused request
+ * @field retryAfterMs {int} the reply's `Retry-After` in ms when it gave one in seconds (a busy
+ *   scanner, 503); -1 if none
  */
 export def struct EsclError {
     kind as string,
@@ -650,7 +670,7 @@ func bare(path as string) {
  * @example
  *   def hp as escl.Scanner init escl.scanner("192.168.1.40:8080");
  */
-export func scanner(address as string) {
+export func scanner(address as string) as Scanner {
     def o as Options;
     return scannerWith($address, $o);
 }
@@ -667,7 +687,7 @@ export func scanner(address as string) {
  * @return {Scanner} the scanner
  * @throws {Error} kind "escl" if the address is malformed or an option is negative
  */
-export func scannerWith(address as string, options as Options) {
+export func scannerWith(address as string, options as Options) as Scanner {
     def rest as string init strings.trim($address);
     def scheme as string init "http";
     if (strings.startsWith(strings.lower($rest), "https://")) {
@@ -800,10 +820,12 @@ func checkLogin(o as Options, scheme as string) {
         }
     }
     if ($scheme == "http" and not $o.allowPlainAuth) {
-        fail("refusing to send a login over plain http: use an https address, or set Options.allowPlainAuth");
+        fail("refusing to send a login over plain http: use an https address, or set " +
+            "Options.allowPlainAuth");
     }
     if ($o.skipVerify and not $o.allowPlainAuth) {
-        fail("refusing to send a login to an unverified certificate: pin the scanner's in Options.caCert, or set Options.allowPlainAuth");
+        fail("refusing to send a login to an unverified certificate: pin the scanner's in " +
+            "Options.caCert, or set Options.allowPlainAuth");
     }
 }
 
@@ -886,7 +908,8 @@ func jobUrl(s as Scanner, location as string) {
  * @param body {string} the request body, `""` for none
  * @param maxBytes {int} the largest response body accepted
  * @return {Reply} the response
- * @throws {Error} kind "escl" if the request fails; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the request fails; kind "timeout" past a deadline, "closed" or
+ *   "net" (a `net.NetError`) when the connection closes or fails
  */
 func send(s as Scanner, method as string, url as string, body as string, maxBytes as int) {
     def headers as map of string to string init requestHeaders($s, $url, $body);
@@ -1030,7 +1053,8 @@ func requestBefore(
             task.discard($t);
             throw Error{
                 kind: "timeout",
-                message: "escl: {$method} {$url}: no complete reply within {$o.deadlineMs} ms (Options.deadlineMs)"
+                message: "escl: {$method} {$url}: no complete reply within {$o.deadlineMs} ms " +
+                    "(Options.deadlineMs)"
             };
         }
         throw $e;
@@ -1049,7 +1073,8 @@ func requestBefore(
  * @param body {string} the request body, `""` for none
  * @param maxBytes {int} the largest response body accepted
  * @return {Reply} the first response that is not a 503, or the last 503
- * @throws {Error} kind "escl" if a request fails; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if a request fails; kind "timeout" past a deadline, "closed" or "net"
+ *   (a `net.NetError`) when the connection closes or fails
  */
 func sendPatiently(s as Scanner, method as string, url as string, body as string, maxBytes as int) {
     def began as time.Time init time.now();
@@ -1058,7 +1083,8 @@ func sendPatiently(s as Scanner, method as string, url as string, body as string
         if ($r.status != 503) {
             return $r;
         }
-        def left as int init $s.options.busyWaitMs - time.milliseconds(time.sub(time.now(), $began));
+        def left as int init $s.options.busyWaitMs -
+            time.milliseconds(time.sub(time.now(), $began));
         if ($left <= 0) {
             return $r;
         }
@@ -1136,7 +1162,8 @@ func refusal(s as Scanner, r as Reply) {
  * @param text {string} the XML
  * @param name {string} the expected root element's local name
  * @return {xml.Value} the root element
- * @throws {Error} kind "escl" if it is malformed or another document, "limit" past `MAX_ELEMENTS` elements
+ * @throws {Error} kind "escl" if it is malformed or another document, "limit" past `MAX_ELEMENTS`
+ *   elements
  */
 func decodeAs(text as string, name as string) {
     # every element takes at least one `<`; counted before the parser builds
@@ -1187,7 +1214,9 @@ func checkElements(root as xml.Value, name as string) {
  * @param s {Scanner} the scanner
  * @param name {string} the resource and its root element, e.g. `ScannerStatus`
  * @return {xml.Value} the root element
- * @throws {Error} kind "escl" if the request fails or the reply is not that document; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the request fails or the reply is not that document; kind
+ *   "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or
+ *   fails
  */
 func document(s as Scanner, name as string) {
     def r as Reply init sendPatiently($s, "GET", $s.base + "/" + $name, "", MAX_DOC_BYTES);
@@ -1602,7 +1631,8 @@ func readCapabilities(root as xml.Value) {
         }
         # Some devices list the Duplex option but only simplex capabilities,
         # which then hold for both sides.
-        if (len($duplex) == 0 and len($simplex) > 0 and lists.contains($c.feederOptions, "Duplex")) {
+        if (len($duplex) == 0 and len($simplex) > 0 and
+            lists.contains($c.feederOptions, "Duplex")) {
             $c.inputs[] = readInput($simplex[0], FEEDER, true);
         }
     }
@@ -1666,7 +1696,7 @@ func readStatus(root as xml.Value) {
  * @return {Capabilities} the capabilities
  * @throws {Error} kind "escl" if it is not a usable capabilities document
  */
-export func parseCapabilities(text as string) {
+export func parseCapabilities(text as string) as Capabilities {
     return readCapabilities(decodeAs($text, "ScannerCapabilities"));
 }
 
@@ -1677,7 +1707,7 @@ export func parseCapabilities(text as string) {
  * @return {Status} the status
  * @throws {Error} kind "escl" if it is not a usable status document
  */
-export func parseStatus(text as string) {
+export func parseStatus(text as string) as Status {
     return readStatus(decodeAs($text, "ScannerStatus"));
 }
 
@@ -1686,9 +1716,10 @@ export func parseStatus(text as string) {
  *
  * @param s {Scanner} the scanner
  * @return {Capabilities} what it can do
- * @throws {Error} kind "escl" if the request fails or the reply is unusable; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the request fails or the reply is unusable; kind "timeout" past a
+ *   deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
  */
-export func capabilities(s as Scanner) {
+export func capabilities(s as Scanner) as Capabilities {
     return readCapabilities(document($s, "ScannerCapabilities"));
 }
 
@@ -1697,9 +1728,10 @@ export func capabilities(s as Scanner) {
  *
  * @param s {Scanner} the scanner
  * @return {Status} its state, the feeder's and its jobs
- * @throws {Error} kind "escl" if the request fails or the reply is unusable; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the request fails or the reply is unusable; kind "timeout" past a
+ *   deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
  */
-export func status(s as Scanner) {
+export func status(s as Scanner) as Status {
     return readStatus(document($s, "ScannerStatus"));
 }
 
@@ -1711,7 +1743,7 @@ export func status(s as Scanner) {
  *
  * @return {Settings} the defaults
  */
-export func settings() {
+export func settings() as Settings {
     return Settings{
         source: PLATEN,
         duplex: false,
@@ -1736,7 +1768,7 @@ export func settings() {
  * @example
  *   escl.fromMm(210.0);   # 2480, the width of A4
  */
-export func fromMm(mm as float) {
+export func fromMm(mm as float) as int {
     if ($mm < 0.0 or $mm > 10000.0) {
         fail("a length must be 0 to 10000 mm, got {$mm}");
     }
@@ -1814,14 +1846,15 @@ func listed(xs as list of string) {
  * @return {Settings} the settings with `width` and `height` resolved
  * @throws {Error} kind "escl" naming the first setting the scanner does not offer
  */
-export func check(caps as Capabilities, st as Settings) {
+export func check(caps as Capabilities, st as Settings) as Settings {
     def in2 as Input init inputFor($caps, $st);
     if (not lists.contains($in2.colorModes, $st.colorMode)) {
         fail("color mode " + shown($st.colorMode) + " not offered; the scanner has " +
             listed($in2.colorModes));
     }
     if (not lists.contains($in2.formats, $st.format)) {
-        fail("format " + shown($st.format) + " not offered; the scanner has " + listed($in2.formats));
+        fail("format " + shown($st.format) + " not offered; the scanner has " +
+            listed($in2.formats));
     }
     if (not offers($in2, $st.resolution)) {
         def offered as list of string init [];
@@ -1834,7 +1867,8 @@ export func check(caps as Capabilities, st as Settings) {
         fail("{$st.resolution} dpi not offered; the scanner has " + listed($offered));
     }
     if ($st.intent != "" and not lists.contains($in2.intents, $st.intent)) {
-        fail("intent " + shown($st.intent) + " not offered; the scanner has " + listed($in2.intents));
+        fail("intent " + shown($st.intent) + " not offered; the scanner has " +
+            listed($in2.intents));
     }
     for (def name in $st.adjust) {
         checkAdjustment($caps, $name, $st.adjust[$name]);
@@ -1849,10 +1883,12 @@ export func check(caps as Capabilities, st as Settings) {
         $st.height = $in2.maxHeight - $st.y;
     }
     if ($st.width < $in2.minWidth or $st.width <= 0 or $st.width > $in2.maxWidth - $st.x) {
-        fail("the scan area must be {$in2.minWidth} to {$in2.maxWidth} wide (1/300 inch) and fit, got x {$st.x}, width {$st.width}");
+        fail("the scan area must be {$in2.minWidth} to {$in2.maxWidth} wide (1/300 inch) and fit," +
+            " got x {$st.x}, width {$st.width}");
     }
     if ($st.height < $in2.minHeight or $st.height <= 0 or $st.height > $in2.maxHeight - $st.y) {
-        fail("the scan area must be {$in2.minHeight} to {$in2.maxHeight} high (1/300 inch) and fit, got y {$st.y}, height {$st.height}");
+        fail("the scan area must be {$in2.minHeight} to {$in2.maxHeight} high (1/300 inch) and " +
+            "fit, got y {$st.y}, height {$st.height}");
     }
     return $st;
 }
@@ -1876,7 +1912,8 @@ func checkAdjustment(caps as Capabilities, name as string, value as int) {
     def a as Adjustment init $caps.adjustments[$name];
     if ($value < $a.min or $value > $a.max or ($value - $a.min) % $a.step != 0) {
         fail(strings.lower($name) +
-            " must be {$a.min} to {$a.max} in steps of {$a.step} (normal {$a.normal}), got {$value}");
+            " must be {$a.min} to {$a.max} in steps of {$a.step} (normal {$a.normal}), got " +
+            "{$value}");
     }
 }
 
@@ -1902,7 +1939,7 @@ func esc(s as string) {
  * @return {string} the XML
  * @throws {Error} kind "escl" as `check`
  */
-export func settingsXml(caps as Capabilities, st as Settings) {
+export func settingsXml(caps as Capabilities, st as Settings) as string {
     def s2 as Settings init check($caps, $st);
     def version as string init $caps.version;
     if (not onlyOf($version, "0123456789.")) {
@@ -1955,9 +1992,10 @@ export func settingsXml(caps as Capabilities, st as Settings) {
  * @param caps {Capabilities} its capabilities, from `capabilities`
  * @param st {Settings} what to scan
  * @return {Job} the job, ready for `nextPage`
- * @throws {Error} kind "escl" if the settings are not offered, the feeder is empty or faulty, or the scanner refuses the job
+ * @throws {Error} kind "escl" if the settings are not offered, the feeder is empty or faulty, or
+ *   the scanner refuses the job
  */
-export func start(s as Scanner, caps as Capabilities, st as Settings) {
+export func start(s as Scanner, caps as Capabilities, st as Settings) as Job {
     def body as string init settingsXml($caps, $st);
     if ($st.source == FEEDER) {
         def now as Status init status($s);
@@ -1988,7 +2026,8 @@ export func start(s as Scanner, caps as Capabilities, st as Settings) {
         # jobUrl only fails with an EsclError
         throw withNote(
             $e,
-            "; the job was created and cannot be cancelled, so the scanner may stay busy until it gives up on it");
+            "; the job was created and cannot be cancelled, so the scanner may stay busy until " +
+                "it gives up on it");
     }
     return Job{scanner: $s, url: $url, pages: 0, bytes: 0, platen: $st.source == PLATEN};
 }
@@ -2016,9 +2055,10 @@ func mediaType(contentType as string) {
  *
  * @param job {Job} the job
  * @return {Page} the page, or `done`
- * @throws {Error} kind "escl" if the request fails or the scanner answers otherwise; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the request fails or the scanner answers otherwise; kind "timeout"
+ *   past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
  */
-export func nextPage(job as Job) {
+export func nextPage(job as Job) as Page {
     if ($job.platen and $job.pages >= 1) {
         # the platen holds one sheet: there is no second page to ask for
         def none as bytes;
@@ -2058,7 +2098,7 @@ export func nextPage(job as Job) {
  * @param job {Job} the job
  * @throws {Error} kind "escl" if the scanner refuses
  */
-export func cancel(job as Job) {
+export func cancel(job as Job) as null {
     def r as Reply init send($job.scanner, "DELETE", $job.url, "", MAX_DOC_BYTES);
     if ($r.status != 200 and $r.status != 204 and $r.status != 404) {
         failReply("cancel: " + refusal($job.scanner, $r), $r);
@@ -2112,7 +2152,7 @@ func uriPath(uri as string) {
  * @param job {Job} the job, after its last page, `pages` counted
  * @throws {Error} kind "escl" if the scanner aborted or cancelled it, or it gave no pages
  */
-export func finish(job as Job) {
+export func finish(job as Job) as null {
     def path as string init bare($job.url[len($job.scanner.origin)..]);
     def st as Status;
     def known as bool init true;
@@ -2164,11 +2204,14 @@ export func finish(job as Job) {
  * @param s {Scanner} the scanner
  * @param st {Settings} what to scan
  * @return {list of Page} the pages, in order
- * @throws {Error} kind "escl" if the settings are not offered, the scanner refuses, or the job fails; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection closes or fails
+ * @throws {Error} kind "escl" if the settings are not offered, the scanner refuses, or the job
+ *   fails; kind "timeout" past a deadline, "closed" or "net" (a `net.NetError`) when the connection
+ *   closes or fails
  * @example
- *   def pages as list of escl.Page init escl.scan(escl.scanner("192.168.1.40:8080"), escl.settings());
+ *   def pages as list of escl.Page init escl.scan(escl.scanner("192.168.1.40:8080"),
+ *       escl.settings());
  */
-export func scan(s as Scanner, st as Settings) {
+export func scan(s as Scanner, st as Settings) as list of Page {
     def caps as Capabilities init capabilities($s);
     def job as Job init start($s, $caps, $st);
     def pages as list of Page init [];
@@ -2211,7 +2254,7 @@ export func scan(s as Scanner, st as Settings) {
  * @return {ImageInfo} the image size
  * @throws {Error} kind "escl" if the scanner does not offer it or the reply is unusable
  */
-export func imageInfo(job as Job) {
+export func imageInfo(job as Job) as ImageInfo {
     def r as Reply init sendPatiently(
         $job.scanner,
         "GET",
@@ -2245,7 +2288,7 @@ export func imageInfo(job as Job) {
  * @return {int} the number of pages
  * @throws {Error} kind "escl" as `scan`, or whatever `handler` throws
  */
-export func scanEach(s as Scanner, st as Settings, handler as func) {
+export func scanEach(s as Scanner, st as Settings, handler as func) as int {
     def caps as Capabilities init capabilities($s);
     def job as Job init start($s, $caps, $st);
     try {
@@ -2288,13 +2331,15 @@ export func scanEach(s as Scanner, st as Settings, handler as func) {
  * @return {Job} the job with the page counted
  * @throws {Error} kind "limit" if the page goes over either limit
  */
-export func countPage(job as Job, p as Page) {
+export func countPage(job as Job, p as Page) as Job {
     def o as Options init $job.scanner.options;
     if ($job.pages >= $o.maxPages) {
-        failLimit("the job gave more than {$o.maxPages} pages; raise Options.maxPages for longer jobs");
+        failLimit("the job gave more than {$o.maxPages} pages; raise Options.maxPages for longer " +
+            "jobs");
     }
     if (len($p.data) > $o.maxJobBytes - $job.bytes) {
-        failLimit("the job's pages add up to more than {$o.maxJobBytes} bytes; raise Options.maxJobBytes for larger jobs");
+        failLimit("the job's pages add up to more than {$o.maxJobBytes} bytes; raise " +
+            "Options.maxJobBytes for larger jobs");
     }
     $job.pages = $job.pages + 1;
     $job.bytes = $job.bytes + len($p.data);
@@ -2342,7 +2387,7 @@ func isLink(path as string) {
  * @param contentType {string} the MIME type, parameters allowed
  * @return {string} `jpg`, `png`, `pdf`, `tif`, or `bin` for anything else
  */
-export func extension(contentType as string) {
+export func extension(contentType as string) as string {
     match (mediaType($contentType)) {
         when "image/jpeg", "image/jpg" { return "jpg"; }
         when "image/png" { return "png"; }
@@ -2359,7 +2404,7 @@ export func extension(contentType as string) {
  * @param p {Page} the page
  * @return {string} `jpg`, `png`, `pdf`, `tif` or `bin`
  */
-export func pageExtension(p as Page) {
+export func pageExtension(p as Page) as string {
     def ext as string init extension($p.contentType);
     if ($ext != "bin") {
         return $ext;
@@ -2413,11 +2458,16 @@ func fileName(dir as string, stem as string, n as int, ext as string, width as i
  * @param s {Scanner} the scanner
  * @param st {Settings} what to scan
  * @param dir {string} an existing directory
- * @param stem {string} the file name before `-NNN`: letters, digits, `-`, `_` and `.`, not starting with `.`
+ * @param stem {string} the file name before `-NNN`: letters, digits, `-`, `_` and `.`, not starting
+ *   with `.`
  * @return {list of string} the files written, in page order
  * @throws {Error} kind "escl" as `scan`, or if a file exists or the stem or directory is unusable
  */
-export func scanToFiles(s as Scanner, st as Settings, dir as string, stem as string) {
+export func scanToFiles(
+    s as Scanner,
+    st as Settings,
+    dir as string,
+    stem as string) as list of string {
     if (not onlyOf($stem, LETTERS + "-_.") or strings.startsWith($stem, ".")) {
         fail("the file stem must be letters, digits, -, _ and ., not starting with ., got " +
             shown($stem));
@@ -2480,13 +2530,14 @@ export func scanToFiles(s as Scanner, st as Settings, dir as string, stem as str
  *
  * @param timeoutMs {int} how long to collect answers, 1 to 60000 ms (1000 to 3000 is usual)
  * @return {list of Found} the scanners, each once, in the order they answered
- * @throws {Error} kind "escl" if `timeoutMs` is out of range or the socket fails; kind "net" (a `net.NetError`) when the network fails
+ * @throws {Error} kind "escl" if `timeoutMs` is out of range or the socket fails; kind "net" (a
+ *   `net.NetError`) when the network fails
  * @example
  *   for (def f in escl.discover(2000)) {
  *       io.printf("%s at %s\n", $f.name, $f.url);
  *   }
  */
-export func discover(timeoutMs as int) {
+export func discover(timeoutMs as int) as list of Found {
     return discoverAt(MDNS_GROUP, $timeoutMs);
 }
 
@@ -2496,7 +2547,8 @@ export func discover(timeoutMs as int) {
  * @param target {string} `host:port` to query
  * @param timeoutMs {int} how long to collect answers
  * @return {list of Found} the scanners
- * @throws {Error} kind "escl" if `timeoutMs` is out of range or the socket fails; kind "net" (a `net.NetError`) when the network fails
+ * @throws {Error} kind "escl" if `timeoutMs` is out of range or the socket fails; kind "net" (a
+ *   `net.NetError`) when the network fails
  */
 func discoverAt(target as string, timeoutMs as int) {
     if ($timeoutMs < 1 or $timeoutMs > 60000) {
@@ -2841,7 +2893,8 @@ func absorb(recs as Records, msg as bytes) {
             when 16 { $recs.txts[$key] = readTxt($msg, $data, $end); }
             when 1 {
                 if ($end - $data == 4) {
-                    $recs.addrs[$key] = "{$msg[$data]}.{$msg[$data + 1]}.{$msg[$data + 2]}.{$msg[$data + 3]}";
+                    $recs.addrs[$key] = "{$msg[$data]}.{$msg[$data + 1]}." +
+                        "{$msg[$data + 2]}.{$msg[$data + 3]}";
                 }
             }
         }
@@ -2853,7 +2906,8 @@ func absorb(recs as Records, msg as bytes) {
  * Join PTR, SRV, TXT and A answers into scanners.
  *
  * @param recs {Records} the answers
- * @return {list of Found} each scanner once; one whose answers do not make a usable address is left out
+ * @return {list of Found} each scanner once; one whose answers do not make a usable address is left
+ *   out
  */
 func assemble(recs as Records) {
     def out as list of Found init [];
