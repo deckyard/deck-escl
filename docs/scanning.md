@@ -219,32 +219,5 @@ the call then fails with a clear error.
 
 ## Devices
 
-Every request names the scanner in its `Host` header with the port written
-out (`192.168.1.50:80`): Epson™ devices refuse a request without it, and the
-others accept it. This needs an interpreter whose `http.j` sends a `Host`
-naming the URL's own host and port as written.
-
-The job URL a scanner returns often names a host or port the client cannot
-reach (`http://NPI6142D.local.:80/...`); the deck keeps only its path and
-uses the address you gave. Elements are matched by local name, so a device
-using a default namespace instead of the `scan:` / `pwg:` prefixes reads
-the same.
-
-A feeder may centre the paper: the Epson™ ES-C380W reports `Justification`
-`Center`. `x` counts from the left edge of the whole scan area, so a page
-narrower than that needs an offset of half the difference:
-
-```jennifer
-$st.width = escl.fromMm(210.0);
-$st.height = escl.fromMm(297.0);
-$st.x = ($caps.inputs[0].maxWidth - $st.width) // 2;
-```
-
-The deck does not read `Justification`; `examples/info.j` prints what it reads.
-
-| Device | Checked |
-| --- | --- |
-| Epson™ ES-C380W (eSCL 2.9, `https` only, self-signed certificate) | capabilities and status |
-| Epson™ ET-2850 (eSCL 2.63, flatbed) | its capability document, from a capture |
-
-Reports from other devices are welcome.
+What single devices do differently, centred paper in a feeder among it, is in
+[Devices](devices.md).

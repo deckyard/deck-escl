@@ -859,11 +859,46 @@ func testCheckEpsonCentredPage() {
     $st.resolution = 600;
     $st.width = fromMm(210.0);
     $st.height = fromMm(297.0);
-    $st.x = ($caps.inputs[1].maxWidth - $st.width) // 2;
+    $st = centre($caps, $st);
     def got as Settings init check($caps, $st);
     testing.assertEqual([$got.x, $got.width, $got.height], [35, 2480, 3508]);
     $st.x = 71;
     testing.assertContains(checkError($caps, $st), "the scan area must be 96 to 2550 wide");
+}
+
+# The message `centre` throws, "" when it does not.
+func centreError(caps as Capabilities, st as Settings) {
+    try {
+        centre($caps, $st);
+    } catch (e) {
+        testing.assertEqual($e.kind, "escl");
+        return $e.message;
+    }
+    return "";
+}
+
+func testCentre() {
+    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def st as Settings init feederSettings(false);
+    $st.x = 500;
+    testing.assertEqual(centre($caps, $st).x, 0); # no width: the whole width
+    $st.width = 2479;
+    $st.y = 7;
+    def got as Settings init centre($caps, $st);
+    testing.assertEqual([$got.x, $got.y, $got.width], [35, 7, 2479]);
+    testing.assertEqual($st.x, 500); # the caller's copy is unchanged
+    $st.width = 2550;
+    testing.assertEqual(centre($caps, $st).x, 0);
+}
+
+func testCentreRefuses() {
+    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def st as Settings init feederSettings(false);
+    $st.width = 2551;
+    testing.assertContains(centreError($caps, $st), "must be 0 to 2550 (1/300 inch), got 2551");
+    $st.width = -1;
+    testing.assertContains(centreError($caps, $st), "got -1");
+    testing.assertContains(centreError($caps, settings()), "the scanner has no platen");
 }
 
 func testDuplexOptionWithoutDuplexCapsUsesSimplex() {
@@ -1203,8 +1238,8 @@ func testRefusedJob() {
     stopFake($f);
     testing.assertEqual(
         $msg,
-        "escl: the scanner refused the job (HTTP 409): it is busy, or the input is empty: " +
-            "\"Conflict\"");
+        "escl: the scanner refused the job (HTTP 409): it is busy, the input is empty, " +
+            "or it does not offer these settings together: \"Conflict\"");
 }
 
 func testBusyScannerGivesUp() {

@@ -1932,6 +1932,32 @@ export func check(caps as Capabilities, st as Settings) as Settings {
 }
 
 /**
+ * Centre the scan area across the selected input, for a feeder that centres
+ * the paper: sets `x` from `width`, replacing any `x`. A `width` of 0 is the
+ * whole width, at `x` 0.
+ *
+ * @param caps {Capabilities} the scanner's capabilities
+ * @param st {Settings} the settings, with `source`, `duplex` and `width` set
+ * @return {Settings} the settings with `x` set
+ * @throws {Error} kind "escl" if the scanner has no such input or `width` does not fit it
+ * @example
+ *   $st.source = escl.FEEDER;
+ *   $st.width = escl.fromMm(210.0);
+ *   $st = escl.centre($caps, $st);   # x is 35 on a feeder 2550 wide
+ */
+export func centre(caps as Capabilities, st as Settings) as Settings {
+    def in2 as Input init inputFor($caps, $st);
+    if ($st.width < 0 or $st.width > $in2.maxWidth) {
+        fail("the width to centre must be 0 to {$in2.maxWidth} (1/300 inch), got {$st.width}");
+    }
+    $st.x = 0;
+    if ($st.width > 0) {
+        $st.x = ($in2.maxWidth - $st.width) // 2;
+    }
+    return $st;
+}
+
+/**
  * Check one requested adjustment against what the scanner offers.
  *
  * @param caps {Capabilities} the scanner's capabilities
@@ -2051,8 +2077,8 @@ export func start(s as Scanner, caps as Capabilities, st as Settings) as Job {
     def r as Reply init sendPatiently($s, "POST", $s.base + "/ScanJobs", $body, MAX_DOC_BYTES);
     if ($r.status == 409) {
         failReply(
-            "the scanner refused the job (HTTP 409): it is busy, or the input is empty" +
-                detail($r),
+            "the scanner refused the job (HTTP 409): it is busy, the input is empty, " +
+                "or it does not offer these settings together" + detail($r),
             $r);
     }
     if ($r.status == 503) {

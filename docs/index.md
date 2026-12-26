@@ -30,6 +30,7 @@ Lengths are in the protocol's unit, 1/300 inch: A4 is 2480 x 3508, US Letter
 | [Finding the scanner](discovery.md) | mDNS discovery, and addressing a scanner directly |
 | [Scanning](scanning.md) | whole jobs, PDFs, page by page, settings, busy scanners, logins and HTTPS |
 | [Black and white](black-and-white.md) | threshold or halftone, and repairing the garbled pages of the Epson ES-C380W |
+| [Devices](devices.md) | tested devices and their quirks, centred paper in a feeder |
 | [Errors](errors.md) | `EsclError`, the generic kinds, and how text from a scanner is made safe |
 
 ## Trademarks

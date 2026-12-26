@@ -158,13 +158,13 @@ treated as untrusted.
 - Memory: a page costs about six times its size transiently inside `http`
   (a 64 MiB page about 450 MB); `scanToPdf` peaks at about 6.7 times the job
   (72 MB of JPEG, 486 MB resident), mostly in `pdf`'s rendering.
-- Tested on an Epson™ ES-C380W: reading its capabilities and status over
-  HTTPS. No scan job has run on a real scanner.
+- Scanned with on three real devices, a feeder and two flatbeds:
+  [Devices](devices.md). `reverseBitOrder` has not run on a real page yet.
 
 ## Known limitations and open questions
 
 - The status and job fixtures are not captures from devices.
-- A feeder's `Justification` (centred paper) is not read; the caller sets `x`.
+- A feeder's `Justification` (centred paper) is not read; the caller uses `centre`.
 - Pages are held in memory; streaming them to disk needs `http.openStream`
   (0.29.0, above the floor).
 - Only four adjustments are offered.

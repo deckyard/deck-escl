@@ -30,6 +30,7 @@ Lengths are in 1/300 inch. Every error the deck raises is an `EsclError` (kind `
 | `escl.settings()` | `Settings` | the defaults: platen, `RGB24`, 300 dpi, `image/jpeg`, the whole area, no intent |
 | `escl.check(caps as Capabilities, st as Settings)` | `Settings` | check every setting against the selected input; fills in a 0 `width` / `height` |
 | `escl.settingsXml(caps as Capabilities, st as Settings)` | `string` | the `ScanSettings` document a job sends, after `check` |
+| `escl.centre(caps as Capabilities, st as Settings)` | `Settings` | set `x` so that `width` is centred on the selected input, for a feeder that centres the paper |
 | `escl.fromMm(mm as float)` | `int` | millimetres (0 to 10000) to 1/300 inch, rounded |
 
 ## Jobs
