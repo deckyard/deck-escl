@@ -825,7 +825,7 @@ func testParseCapabilitiesEt2850() {
     testing.assertContains(checkError($c, $f), "the scanner has no feeder");
 }
 
-# The scanner's default is Halftone, which garbles text, so a job must be able to ask for Threshold.
+# The scanner's default is Halftone, meant for photos; a job can ask for Threshold.
 func testBinaryRendering() {
     def caps as Capabilities init parseCapabilities(EPSON_CAPS);
     def st as Settings init feederSettings(false);

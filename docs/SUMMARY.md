@@ -9,6 +9,7 @@
 
 - [Finding the scanner](discovery.md)
 - [Scanning](scanning.md)
+- [Black and white](black-and-white.md)
 - [Errors](errors.md)
 
 # Reference

@@ -131,6 +131,9 @@ def const LETTERS as string init "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRST
  * @field allowPlainAuth {bool} allow sending the login where it is not protected: over plain
  *   `http`, or over `https` with `skipVerify`; without it a login needs `https` with a verified
  *   certificate
+ * @field reverseBitOrder {bool} the scanner sends the 8 pixels of every byte of a `BlackAndWhite1`
+ *   page in reverse order (the Epson ES-C380W): `scanpdf.scanToPdf` puts them in order. Nothing
+ *   else reads it: `scan` and `scanToFiles` give the scanner's page, for `repair.repairPdf`
  */
 export def struct Options {
     skipVerify as bool,
@@ -144,7 +147,8 @@ export def struct Options {
     maxPages as int,
     username as string,
     password as string,
-    allowPlainAuth as bool
+    allowPlainAuth as bool,
+    reverseBitOrder as bool
 };
 
 /**

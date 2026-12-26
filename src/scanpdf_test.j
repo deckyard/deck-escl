@@ -165,7 +165,11 @@ func serve(srv as httpd.Server, replies as list of bytes) {
                 httpd.respond($req, 200, $body);
             }
         } else {
-            httpd.setHeader($req, "Content-Type", "image/jpeg");
+            def kind as string init "image/jpeg";
+            if ($body[0] == 37) {
+                $kind = "application/pdf";
+            }
+            httpd.setHeader($req, "Content-Type", $kind);
             httpd.respond($req, 200, $body);
         }
     }
@@ -604,6 +608,97 @@ func testScanToPdfKeepsPagesItCannotBind() {
     testing.assertFalse(fs.exists($dir + "/out.pdf"));
     testing.assertEqual(fs.readBytes($dir + "/out-002.jpg"), $junk);
     testing.assertTrue(fs.exists($dir + "/out-001.jpg"));
+}
+
+# a scanner's PDF of 200 x 24 black and white pages with the bits of every byte reversed
+func garbledPdf(pages as int) {
+    def image as bytes init encoding.fromText(
+        "base64",
+        'JqGSL/IKg5KyCkPlDqG/xf//JWWOU5EgrCoKcw4UuzOdzjlwayY5OMqys+CKiMw6EQuw6CKH' +
+            'iOEVDqlEQRUeIbdUXi779CDL8XFIoepdhB/3/++vf69fJd/vrzhcvjvHB1hLyEfH/fHyK7YP' +
+            'BcQv///6b+4RBx///S/X7/8lmd//zZ4JJBK4s7j9b/9f9JcIE5HQIEPsRERERERERERER/YP' +
+            'H4AIAIA=');
+    def kids as string init "";
+    def leaves as string init "";
+    for (def i in 0..$pages) {
+        $kids = $kids + " {$i + 4} 0 R";
+        $leaves = $leaves + "{$i + 4} 0 obj << /Type /Page >> endobj\n";
+    }
+    def text as string init "%PDF-1.4\n1 0 obj << /Pages 2 0 R >> endobj\n" +
+        "2 0 obj << /Kids [" + $kids + " ] /Resources << /XObject << /I 3 0 R >> >> >> endobj\n" +
+        $leaves;
+    $text = $text + "3 0 obj << /Subtype /Image /Width 200 /Height 24 /BitsPerComponent 1 " +
+        "/ColorSpace /DeviceGray /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 200 " +
+        "/BlackIs1 true >> /Length {len($image)} >> stream\n";
+    return binary.join([
+        encoding.encode("utf-8", $text),
+        $image,
+        encoding.encode("utf-8", "\nendstream endobj\nxref\ntrailer << /Root 1 0 R >>\n")
+    ]);
+}
+
+# scan these transfers in black and white with `reverseBitOrder`: the page count, or the error
+func scanReversed(transfers as list of bytes, maxPages as int, path as string) {
+    def none as bytes;
+    def caps as string init strings.replace(CAPS, "RGB24", "BlackAndWhite1");
+    def replies as list of bytes init [
+        encoding.encode("utf-8", $caps),
+        encoding.encode("utf-8", STATUS),
+        encoding.encode("utf-8", "<post/>")
+    ];
+    for (def body in $transfers) {
+        $replies[] = $body;
+    }
+    $replies[] = $none;
+    $replies[] = encoding.encode("utf-8", STATUS);
+    $replies[] = $none;
+    def srv as httpd.Server init httpd.listen("127.0.0.1:0");
+    def t as task of int init spawn {
+        return serve($srv, $replies);
+    };
+    def o as escl.Options;
+    $o.timeoutMs = 5000;
+    $o.maxPages = $maxPages;
+    $o.reverseBitOrder = true;
+    # the settings keep the default format, JPEG, which such a scanner refuses for 1-bit pages
+    def st as escl.Settings init escl.settings();
+    $st.source = escl.FEEDER;
+    $st.resolution = 150;
+    $st.colorMode = "BlackAndWhite1";
+    def out as string init "";
+    try {
+        $out = convert.toString(scanToPdf(escl.scannerWith(httpd.address($srv), $o), $st, $path));
+    } catch (e) {
+        $out = $e.kind + " " + $e.message;
+    }
+    testing.assertEqual(task.waitTimeout($t, 10000), len($replies));
+    httpd.shutdown($srv);
+    return $out;
+}
+
+func testScanToPdfRepairsReversedBits() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    # one transfer of two pages, one of one
+    testing.assertEqual(scanReversed([garbledPdf(2), garbledPdf(1)], 0, $dir + "/a.pdf"), "3");
+    def doc as bytes init fs.readBytes($dir + "/a.pdf");
+    testing.assertEqual(occurrences($doc, "/MediaBox [0 0 96 12]"), 3);
+    testing.assertEqual(occurrences($doc, "/Width 200"), 3);
+    testing.assertEqual(occurrences($doc, "/CCITTFaxDecode"), 0);
+}
+
+func testScanToPdfKeepsThePdfsItCannotRepair() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def other as bytes init encoding.encode("utf-8", "%PDF-1.4\n");
+    def msg as string init scanReversed([garbledPdf(1), $other], 0, $dir + "/a.pdf");
+    testing.assertContains($msg, "escl escl: the scanner's PDF has");
+    testing.assertContains($msg, "2 of the 2 scanned page(s) were kept as");
+    testing.assertEqual(fs.readBytes($dir + "/a-001.pdf"), garbledPdf(1));
+    testing.assertFalse(fs.exists($dir + "/a.pdf"));
+    # the page cap counts the pages in the PDFs too
+    $msg = scanReversed([garbledPdf(3)], 2, $dir + "/b.pdf");
+    testing.assertContains($msg, "limit escl: the job gave more than 2 pages");
 }
 
 /** A reply body the fake answers with HTTP 500. */

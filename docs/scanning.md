@@ -106,17 +106,7 @@ request, and the error names what the input does offer:
 | `x`, `y`, `width`, `height` | `0` | the input's size; a 0 width or height reaches to the maximum |
 | `adjust` | `{}` (scanner defaults) | `Capabilities.adjustments` |
 
-A `BlackAndWhite1` job without a `binaryRendering` gets the scanner's default.
-Where that is `Halftone` (the Epson ES-C380W and ET-2850), grey is drawn as a
-dot pattern, which suits photos but can make text unreadable, also for OCR.
-Text usually wants `Threshold`, where each pixel is black or white by a limit:
-
-```jennifer
-$st.colorMode = "BlackAndWhite1";
-$st.binaryRendering = "Threshold";
-```
-
-The limit itself is the `Threshold` adjustment, where the scanner offers it.
+For `binaryRendering` and garbled pages, see [Black and white](black-and-white.md).
 
 Brightness, contrast, sharpen and threshold are sent only when set in
 `adjust`, and only if the scanner lists their `*Support` range; each value

@@ -57,7 +57,17 @@ import "@deckyard/escl/scanpdf.j" as scanpdf;
 | Function | Returns | Does |
 |---|---|---|
 | `scanpdf.build(pages as list of escl.Page, resolution as int)` | `bytes` | one PDF of JPEG / PNG pages, each page the size scanned at `resolution` dpi; images embedded unchanged; PNGs with transparency or interlacing refused |
-| `scanpdf.scanToPdf(s as escl.Scanner, st as escl.Settings, path as string)` | `int` | scan (format `image/jpeg` or `image/png`) and write one PDF, created exclusively; the name is taken before the scan, and the pages of a failed job, or pages that cannot be bound or written, are kept as `<path without .pdf>-001.<ext>`, ... (`-2-001`, ... when taken); peak memory about seven times the job's size; returns the page count |
+| `scanpdf.scanToPdf(s as escl.Scanner, st as escl.Settings, path as string)` | `int` | scan (format `image/jpeg` or `image/png`; with `reverseBitOrder` a `BlackAndWhite1` job is scanned as PDF and repaired) and write one PDF, created exclusively; the name is taken before the scan, and the pages of a failed job, or pages that cannot be bound or written, are kept as `<path without .pdf>-001.<ext>`, ... (`-2-001`, ... when taken); peak memory about seven times the job's size; returns the page count |
+
+```jennifer
+import "@deckyard/escl/repair.j" as repair;
+import "@deckyard/escl/ccitt.j" as ccitt;
+```
+
+| Function | Returns | Does |
+|---|---|---|
+| `repair.repairPdf(data as bytes)` | `list of escl.Page` | the pages of a `BlackAndWhite1` PDF whose bytes have their bits reversed, put in order, as 1-bit PNGs; any other kind of PDF is refused |
+| `ccitt.decode(data as bytes, page as ccitt.Coding)` | `list of bytes` | the packed rows of a CCITT Group 4 image, 1 is white; damaged or short data is refused |
 
 ## Constants
 
@@ -101,7 +111,19 @@ Every error of kind `"escl"`.
 | `maxPages as int` | the most pages one job may give in any whole-job call (0 = `DEFAULT_MAX_PAGES`) |
 | `username as string` | an HTTP Basic login, `""` for none |
 | `password as string` | its password |
+| `reverseBitOrder as bool` | the scanner reverses the 8 pixels of every byte of `BlackAndWhite1` pages (Epson ES-C380W): `scanToPdf` repairs them; nothing else reads it |
 | `allowPlainAuth as bool` | allow the login over plain `http` or with `skipVerify`; otherwise a login needs `https` with a verified (or `caCert`-pinned) certificate |
+
+### `Coding`
+
+How a CCITT image is coded (`ccitt.j`).
+
+| Field | Meaning |
+|---|---|
+| `columns as int` | pixels per row, a multiple of 8 |
+| `rows as int` | rows |
+| `blackIsWhite as bool` | the runs coded black are the white ones |
+| `reverseBits as bool` | mirror the 8 pixels of every byte |
 
 ### `Scanner`
 

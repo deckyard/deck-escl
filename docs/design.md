@@ -11,16 +11,20 @@ It finds scanners by mDNS, reads their capabilities and status, checks
 settings against them, runs scan jobs page by page, and writes the pages as
 files or binds them into one PDF.
 
-Two modules:
+Four modules:
 
 - `escl`: discovery, capabilities, status, settings, jobs, pages and files.
 - `scanpdf`: binds JPEG and PNG pages into a PDF without decoding them. It is
   separate so that a program that only scans does not load the bundled
   `pdf.j`.
+- `repair`: puts the pixels of a scanner that reverses each byte's bits (the
+  Epson ES-C380W) back in order, from its PDF to 1-bit PNG pages.
+- `ccitt`: the CCITT Group 4 decoder `repair` needs.
 
 Out of scope:
 
-- Image processing. Pages are passed on as the scanner sent them; PNGs that
+- Image processing. Pages are passed on as the scanner sent them, except for
+  the lossless repair of reversed bits, which is off by default; PNGs that
   would need decoding to embed (transparency, interlacing) are refused by
   `scanpdf` rather than converted.
 - Adjustments other than brightness, contrast, sharpen and threshold.
@@ -66,6 +70,19 @@ Out of scope:
 - **`scanpdf` builds the document in place.** It appends images and pages to
   the document directly instead of through `pdf.addImage` and `addPage`,
   which copy the document on each call.
+- **A scanner's fault is an option, not a table of models.** `reverseBitOrder`
+  is set by the caller: a table keyed by `makeAndModel` would garble the pages
+  of a device whose firmware is fixed.
+- **`repair` reads objects, not the cross-reference table.** It walks the file
+  from its start, so a wrong offset does no harm, checks every stream's
+  length, and refuses what it does not know (other filters, several images to
+  a page, rotation, encryption, object streams, a width that is not a multiple
+  of 8, whose edge pixels may be lost) instead of guessing.
+- **The CCITT decoder works on colour changes, not pixels**, and draws only
+  the ink of a row; the bits are reversed in the masks it draws with, so the
+  repair costs no pass of its own. Data that is damaged or short is an error,
+  never part of a page. Group 4 has no checksum: damage that is still valid
+  code cannot be seen.
 - **`ImageInfo` names come from the Mopria specification**; the adjustment
   names follow what sane-airscan reads and sends.
 

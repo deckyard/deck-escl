@@ -23,6 +23,7 @@ use strings;
 use task;
 
 import "./escl.j" as escl;
+import "./repair.j" as repair;
 import "pdf.j" as pdf;
 
 /** The largest PDF page side, in points (200 inches), that viewers accept. */
@@ -387,15 +388,23 @@ export func build(pages as list of escl.Page, resolution as int) as bytes {
  * holds the pages several times over: peak memory is about seven times the
  * job's size, so lower `Options.maxJobBytes` where memory is tight.
  *
+ * With `Options.reverseBitOrder`, a `BlackAndWhite1` job is scanned as the
+ * scanner's own PDF, whatever the settings' format, and its pages are
+ * repaired (`repair.repairPdf`) before they are bound. If that fails, the
+ * scanner's PDFs are kept instead of the pages.
+ *
  * @param s {escl.Scanner} the scanner
  * @param st {escl.Settings} what to scan
  * @param path {string} the PDF file to create
  * @return {int} the number of pages
- * @throws {Error} kind "escl" as `escl.scan` and `build`, or if the file exists or cannot be
- *   written
+ * @throws {Error} kind "escl" as `escl.scan`, `build` and `repair.repairPdf`, or if the file exists
+ *   or cannot be written
  */
 export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as int {
-    if ($st.format != "image/jpeg" and $st.format != "image/png") {
+    def mend as bool init $s.options.reverseBitOrder and $st.colorMode == "BlackAndWhite1";
+    if ($mend) {
+        $st.format = "application/pdf";
+    } elseif ($st.format != "image/jpeg" and $st.format != "image/png") {
         fail("scanToPdf scans JPEG or PNG pages and binds them; set the format to image/jpeg or " +
             "image/png, got " +
             quoted($st.format));
@@ -448,8 +457,15 @@ export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as
         throw $err;
     }
     def data as bytes;
+    def count as int init len($pages);
     try {
-        $data = build($pages, $st.resolution);
+        if ($mend) {
+            def mended as list of escl.Page init repaired($pages, $s.options);
+            $count = len($mended);
+            $data = build($mended, $st.resolution);
+        } else {
+            $data = build($pages, $st.resolution);
+        }
     } catch (e) {
         def note as string init releaseNote($path) + keepNote($pages, $path);
         if ($e.kind == "escl") {
@@ -473,7 +489,35 @@ export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as
     } catch (e) {
         fail("cannot write " + quoted($path) + ": " + clip($e.message) + keepNote($pages, $path));
     }
-    return len($pages);
+    return $count;
+}
+
+/**
+ * The pages of a scanner that reverses the bits of every byte, repaired. The
+ * job's caps count again: a small PDF can hold many pages.
+ *
+ * @param pages {list of escl.Page} the scanner's PDFs
+ * @param o {escl.Options} the caps
+ * @return {list of escl.Page} the pages as 1-bit PNGs
+ * @throws {Error} kind "escl" if one cannot be repaired, "limit" past `maxPages` or `maxJobBytes`
+ */
+func repaired(pages as list of escl.Page, o as escl.Options) {
+    def out as list of escl.Page init [];
+    def size as int init 0;
+    for (def pdfPage in $pages) {
+        for (def p in repair.repairPdf($pdfPage.data)) {
+            $size = $size + len($p.data);
+            if (len($out) >= $o.maxPages) {
+                failLimit("the job gave more than {$o.maxPages} pages; raise Options.maxPages");
+            }
+            if ($size > $o.maxJobBytes) {
+                failLimit("the job's repaired pages add up to more than {$o.maxJobBytes} bytes; " +
+                    "raise Options.maxJobBytes");
+            }
+            $out[] = $p;
+        }
+    }
+    return $out;
 }
 
 /**
