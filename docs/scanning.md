@@ -102,8 +102,21 @@ request, and the error names what the input does offer:
 | `resolution` | `300` | `Input.resolutions` or one of `Input.resolutionRanges` |
 | `format` | `"image/jpeg"` | `Input.formats` |
 | `intent` | `""` (none sent) | `Input.intents` |
+| `binaryRendering` | `""` (none sent) | `Input.binaryRenderings`; only with `BlackAndWhite1` |
 | `x`, `y`, `width`, `height` | `0` | the input's size; a 0 width or height reaches to the maximum |
 | `adjust` | `{}` (scanner defaults) | `Capabilities.adjustments` |
+
+A `BlackAndWhite1` job without a `binaryRendering` gets the scanner's default.
+Where that is `Halftone` (the Epson ES-C380W and ET-2850), grey is drawn as a
+dot pattern, which suits photos but can make text unreadable, also for OCR.
+Text usually wants `Threshold`, where each pixel is black or white by a limit:
+
+```jennifer
+$st.colorMode = "BlackAndWhite1";
+$st.binaryRendering = "Threshold";
+```
+
+The limit itself is the `Threshold` adjustment, where the scanner offers it.
 
 Brightness, contrast, sharpen and threshold are sent only when set in
 `adjust`, and only if the scanner lists their `*Support` range; each value
@@ -205,7 +218,8 @@ exactly that one, or set `skipVerify` on a network you trust. A certificate in
 `caCert` must still name the host in the address: one issued to
 `EPSON123456.local` does not verify for `https://192.168.1.50`. Use the name
 the certificate carries, as the scanner announces it (`escl.discover`, a
-`.local` name), or make the device a certificate that lists its address.
+`.local` name), or make the device a certificate that lists its address. The
+examples take both as `--cacert FILE` and `--insecure`.
 
 ## Image size
 
@@ -226,6 +240,21 @@ uses the address you gave. Elements are matched by local name, so a device
 using a default namespace instead of the `scan:` / `pwg:` prefixes reads
 the same.
 
-The tests use capability documents shaped like an HP™ LaserJet™ M28 (flatbed)
-and an Epson document scanner (feeder, simplex and duplex). Reports from
-other devices are welcome.
+A feeder may centre the paper: the Epson™ ES-C380W reports `Justification`
+`Center`. `x` counts from the left edge of the whole scan area, so a page
+narrower than that needs an offset of half the difference:
+
+```jennifer
+$st.width = escl.fromMm(210.0);
+$st.height = escl.fromMm(297.0);
+$st.x = ($caps.inputs[0].maxWidth - $st.width) // 2;
+```
+
+The deck does not read `Justification`; `examples/info.j` prints what it reads.
+
+| Device | Checked |
+| --- | --- |
+| Epson™ ES-C380W (eSCL 2.9, `https` only, self-signed certificate) | capabilities and status |
+| Epson™ ET-2850 (eSCL 2.63, flatbed) | its capability document, from a capture |
+
+Reports from other devices are welcome.

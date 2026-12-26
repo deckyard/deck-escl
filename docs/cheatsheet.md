@@ -141,6 +141,7 @@ Every error of kind `"escl"`.
 | `resolutions as list of int` | discrete dpi with X = Y, ascending |
 | `resolutionRanges as list of Range` | the continuous ranges, one per setting profile listing one |
 | `intents as list of string` | e.g. `Document`, `Photo` |
+| `binaryRenderings as list of string` | how `BlackAndWhite1` is made: `Threshold`, `Halftone` |
 
 ### `Adjustment`
 
@@ -212,6 +213,7 @@ Every error of kind `"escl"`.
 | `resolution as int` | dpi, X and Y |
 | `format as string` | one of the input's `formats` |
 | `intent as string` | one of the input's `intents`, `""` for none |
+| `binaryRendering as string` | for `BlackAndWhite1`, one of the input's `binaryRenderings`, `""` for the scanner's default |
 | `x as int` | left edge |
 | `y as int` | top edge |
 | `width as int` | 0 = to the maximum |

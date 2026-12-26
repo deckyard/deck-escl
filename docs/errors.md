@@ -14,7 +14,8 @@ it gave none), so a busy scanner (503) says how long to wait. A reached cap is
 or byte limit, an image with too many PNG chunks or JPEG segments. A read
 that stalls past `Options.timeoutMs`, or a request past
 `Options.deadlineMs`, is kind `"timeout"`; a connection the scanner closes
-mid-reply `"closed"`; a cancelled task `"cancelled"`. A scanner
+mid-reply `"closed"`; a cancelled task `"cancelled"` (its job on the
+scanner is cancelled in the background). A scanner
 the deck cannot reach, or one that resets or drops the connection, is the
 `net.NetError` (kind `"net"`) that `net` threw: `reason` says `refused`,
 `reset`, `unreachable`, `dns` or `tls`, and `sent` / `replied` what had got

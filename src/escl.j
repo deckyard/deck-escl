@@ -204,6 +204,8 @@ export def struct Adjustment {
  * @field resolutionRanges {list of Range} the continuous ranges offered with X = Y, one per setting
  *   profile that lists one
  * @field intents {list of string} e.g. `Document`, `Photo`, `TextAndGraphic`
+ * @field binaryRenderings {list of string} how `BlackAndWhite1` is made: `Threshold`, `Halftone`;
+ *   empty if not given
  */
 export def struct Input {
     source as string,
@@ -216,7 +218,8 @@ export def struct Input {
     formats as list of string,
     resolutions as list of int,
     resolutionRanges as list of Range,
-    intents as list of string
+    intents as list of string,
+    binaryRenderings as list of string
 };
 
 /**
@@ -297,6 +300,8 @@ export def struct Status {
  * @field resolution {int} dpi, the same for X and Y
  * @field format {string} one of the input's `formats`
  * @field intent {string} one of the input's `intents`, or `""` to send none
+ * @field binaryRendering {string} for `BlackAndWhite1`, one of the input's `binaryRenderings`, or
+ *   `""` to send none and get the scanner's default; text usually wants `Threshold`
  * @field x {int} the left edge of the scan area, 1/300 inch
  * @field y {int} the top edge of the scan area, 1/300 inch
  * @field width {int} the scan area's width, 1/300 inch (0 = to the maximum)
@@ -311,6 +316,7 @@ export def struct Settings {
     resolution as int,
     format as string,
     intent as string,
+    binaryRendering as string,
     x as int,
     y as int,
     width as int,
@@ -1045,6 +1051,11 @@ func requestBefore(
     try {
         return task.waitTimeout($t, $o.deadlineMs);
     } catch (e) {
+        if ($e.kind == "cancelled") {
+            # the caller was cancelled: the request must not outlive it
+            task.cancel($t);
+            task.discard($t);
+        }
         # a read timeout inside the task is kind "timeout" too; only the wait
         # running out reaches the deadline
         if ($e.kind == "timeout" and
@@ -1163,7 +1174,7 @@ func refusal(s as Scanner, r as Reply) {
  * @param name {string} the expected root element's local name
  * @return {xml.Value} the root element
  * @throws {Error} kind "escl" if it is malformed or another document, "limit" past `MAX_ELEMENTS`
- *   elements
+ *   elements or a cap of the XML decoder (nesting)
  */
 func decodeAs(text as string, name as string) {
     # every element takes at least one `<`; counted before the parser builds
@@ -1175,6 +1186,12 @@ func decodeAs(text as string, name as string) {
     try {
         $root = xml.decode($text);
     } catch (e) {
+        if ($e.kind == "cancelled") {
+            throw $e;
+        }
+        if ($e.kind == "limit") {
+            failLimit("{$name}: " + cut(printable($e.message), 200));
+        }
         fail("{$name}: malformed XML: " + cut(printable($e.message), 200));
     }
     if (local($root) != $name) {
@@ -1464,7 +1481,8 @@ func readInput(caps as xml.Value, source as string, duplex as bool) {
         formats: [],
         resolutions: [],
         resolutionRanges: [],
-        intents: []
+        intents: [],
+        binaryRenderings: []
     };
     if ($in2.maxWidth == 0 or $in2.maxHeight == 0) {
         fail("the {$source} capabilities lack MaxWidth or MaxHeight");
@@ -1472,6 +1490,11 @@ func readInput(caps as xml.Value, source as string, duplex as bool) {
     for (def p in grandkids($caps, "SettingProfiles", "SettingProfile")) {
         for (def modes in kids($p, "ColorModes")) {
             $in2.colorModes = union($in2.colorModes, textsAt($modes, "ColorMode"));
+        }
+        for (def renderings in kids($p, "BinaryRenderings")) {
+            $in2.binaryRenderings = union(
+                $in2.binaryRenderings,
+                textsAt($renderings, "BinaryRendering"));
         }
         for (def formats in kids($p, "DocumentFormats")) {
             $in2.formats = union($in2.formats, textsAt($formats, "DocumentFormat"));
@@ -1739,7 +1762,7 @@ export func status(s as Scanner) as Status {
 
 /**
  * The default settings: the platen, colour (`RGB24`), 300 dpi, JPEG, the
- * whole scan area, no intent.
+ * whole scan area, no intent, no binary rendering.
  *
  * @return {Settings} the defaults
  */
@@ -1751,6 +1774,7 @@ export func settings() as Settings {
         resolution: 300,
         format: "image/jpeg",
         intent: "",
+        binaryRendering: "",
         x: 0,
         y: 0,
         width: 0,
@@ -1870,6 +1894,16 @@ export func check(caps as Capabilities, st as Settings) as Settings {
         fail("intent " + shown($st.intent) + " not offered; the scanner has " +
             listed($in2.intents));
     }
+    if ($st.binaryRendering != "") {
+        if ($st.colorMode != "BlackAndWhite1") {
+            fail("a binary rendering needs color mode BlackAndWhite1, got " +
+                shown($st.colorMode));
+        }
+        if (not lists.contains($in2.binaryRenderings, $st.binaryRendering)) {
+            fail("binary rendering " + shown($st.binaryRendering) +
+                " not offered; the scanner has " + listed($in2.binaryRenderings));
+        }
+    }
     for (def name in $st.adjust) {
         checkAdjustment($caps, $name, $st.adjust[$name]);
     }
@@ -1967,6 +2001,10 @@ export func settingsXml(caps as Capabilities, st as Settings) as string {
     }
     $x = $x + "  <pwg:InputSource>" + esc($s2.source) + "</pwg:InputSource>\n";
     $x = $x + "  <scan:ColorMode>" + esc($s2.colorMode) + "</scan:ColorMode>\n";
+    if ($s2.binaryRendering != "") {
+        $x = $x + "  <scan:BinaryRendering>" + esc($s2.binaryRendering) +
+            "</scan:BinaryRendering>\n";
+    }
     $x = $x + "  <scan:XResolution>{$s2.resolution}</scan:XResolution>\n";
     $x = $x + "  <scan:YResolution>{$s2.resolution}</scan:YResolution>\n";
     if ($s2.source == FEEDER) {
@@ -2107,12 +2145,22 @@ export func cancel(job as Job) as null {
 
 /**
  * Cancel a job after a failure. The error that led here is the one to
- * report, its kind kept; what this returns is added to its message.
+ * report, its kind kept; what this returns is added to its message. A
+ * cancelled task can send nothing itself: there the request goes out in a
+ * task of its own that nobody waits for.
  *
  * @param job {Job} the job
+ * @param kind {string} the kind of the error that led here
  * @return {string} `""`, or why cancelling failed too
  */
-func cancelNote(job as Job) {
+func cancelNote(job as Job, kind as string) {
+    if ($kind == "cancelled") {
+        def t as task of string init spawn {
+            return cancelNote($job, "");
+        };
+        task.discard($t);
+        return "";
+    }
     try {
         cancel($job);
     } catch (e) {
@@ -2226,7 +2274,7 @@ export func scan(s as Scanner, st as Settings) as list of Page {
         }
         finish($job);
     } catch (e) {
-        def note as string init cancelNote($job);
+        def note as string init cancelNote($job, $e.kind);
         if ($e.kind == "escl") {
             throw withNote($e, $note);
         }
@@ -2302,7 +2350,7 @@ export func scanEach(s as Scanner, st as Settings, handler as func) as int {
         }
         finish($job);
     } catch (e) {
-        def note as string init cancelNote($job);
+        def note as string init cancelNote($job, $e.kind);
         if ($e.kind == "escl") {
             throw withNote($e, $note);
         }
@@ -2500,7 +2548,7 @@ export func scanToFiles(
         }
         finish($job);
     } catch (e) {
-        def note as string init cancelNote($job);
+        def note as string init cancelNote($job, $e.kind);
         if (len($written) > 0) {
             $note = $note + "; " + convert.toString(len($written)) +
                 " page(s) were written, " + $written[0] + " to " + $written[len($written) - 1];

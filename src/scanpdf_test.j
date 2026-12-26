@@ -791,3 +791,53 @@ func testPdfErrorsInAGenericKindPassOn() {
     }
     testing.assertTrue($left);
 }
+
+/**
+ * Play a scanner that never sends the page, until the job is cancelled.
+ *
+ * @param srv {httpd.Server} the server
+ * @return {string} the method and path of the request after the page's
+ */
+func hangingScanner(srv as httpd.Server) {
+    serve($srv, [encoding.encode("utf-8", CAPS), encoding.encode("utf-8", "<post/>")]);
+    def page as httpd.Request init httpd.accept($srv);
+    def next as httpd.Request init httpd.accept($srv);
+    def out as string init httpd.method($next) + " " + httpd.path($next);
+    httpd.respond($next, 200, "");
+    httpd.respond($page, 404, "");
+    return $out;
+}
+
+# A cancelled task still sends the job's DELETE and gives the name back.
+func testACancelledScanToPdfCancelsTheJob() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def srv as httpd.Server init httpd.listen("127.0.0.1:0");
+    defer httpd.shutdown($srv);
+    def server as task of string init spawn {
+        return hangingScanner($srv);
+    };
+    def st as escl.Settings init escl.settings();
+    $st.resolution = 150;
+    def path as string init $dir + "/out.pdf";
+    def t as task of int init spawn {
+        return scanToPdf(escl.scanner(httpd.address($srv)), $st, $path);
+    };
+    time.sleep(time.fromMilliseconds(500));
+    task.cancel($t);
+    def kind as string init "";
+    try {
+        task.wait($t);
+    } catch (e) {
+        $kind = $e.kind;
+    }
+    testing.assertEqual($kind, "cancelled");
+    testing.assertFalse(fs.exists($path));
+    def sent as string init "nothing";
+    try {
+        $sent = task.waitTimeout($server, 5000);
+    } catch (e) {
+        task.discard($server);
+    }
+    testing.assertEqual($sent, "DELETE /eSCL/ScanJobs/1");
+}

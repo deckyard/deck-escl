@@ -20,6 +20,7 @@ use math;
 use net;
 use regex;
 use strings;
+use task;
 
 import "./escl.j" as escl;
 import "pdf.j" as pdf;
@@ -430,7 +431,7 @@ export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as
         }
         escl.finish($job);
     } catch (e) {
-        def note as string init stopNote($job);
+        def note as string init stopNote($job, $e.kind);
         $note = $note + releaseNote($path);
         $note = $note + keepNote($pages, $path);
         if ($e.kind == "escl") {
@@ -477,12 +478,21 @@ export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as
 
 /**
  * Cancel a job that failed, as `escl.scan` does: the error keeps its kind,
- * and what this returns is added to its message.
+ * and what this returns is added to its message. For a cancelled task the
+ * request goes out in a task of its own that nobody waits for.
  *
  * @param job {escl.Job} the job
+ * @param kind {string} the kind of the error that led here
  * @return {string} `""`, or why cancelling failed too
  */
-func stopNote(job as escl.Job) {
+func stopNote(job as escl.Job, kind as string) {
+    if ($kind == "cancelled") {
+        def t as task of string init spawn {
+            return stopNote($job, "");
+        };
+        task.discard($t);
+        return "";
+    }
     try {
         escl.cancel($job);
     } catch (e) {

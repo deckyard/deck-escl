@@ -47,7 +47,9 @@ Out of scope:
   not retried, and `DELETE` never is.
 - **A failed job is cancelled.** `scan`, `scanEach` and `scanToFiles` cancel
   the job on any failure; a failed cancel is appended to the original error,
-  never replaces it.
+  never replaces it. A cancelled task can send nothing itself, so its
+  `DELETE` goes out in a task nobody waits for: a program that exits at once
+  may leave the job to the scanner.
 - **A platen job has one page.** `nextPage` ends a platen job after one
   counted page without asking the scanner for another.
 - **`Host` names the port.** Requests always send `Host: host:port`; some
@@ -78,7 +80,7 @@ retryAfterMs}`:
   seconds, else -1.
 
 A reached cap is kind `"limit"`: the element, text and item caps of the XML
-reader, `maxPages`, `maxJobBytes`, a body over its cap, and the PNG chunk and
+reader, the XML decoder's nesting cap, `maxPages`, `maxJobBytes`, a body over its cap, and the PNG chunk and
 JPEG segment caps in `scanpdf`, and a cap the `pdf` module reports while
 `scanpdf` binds or renders the pages (with the page in front of its message).
 A `"timeout"`, `"closed"` or `"cancelled"` from `pdf` goes on unchanged; only
@@ -130,17 +132,22 @@ treated as untrusted.
   which answers one canned reply per request and fails when a reply was
   never asked for, so a broken flow fails instead of hanging. Discovery is
   tested against a loopback UDP responder.
-- The fixtures imitate an HP™ LaserJet™ M28 (platen) and an Epson™ ES-C380W
-  (feeder, duplex, default namespace). They were written from documentation
-  and sane-airscan's notes, not captured from devices.
+- `EPSON_CAPS` and `ET2850_CAPS` are the capability documents of an Epson™
+  ES-C380W (feeder) and ET-2850 (flatbed), captured with serial number, UUID
+  and address replaced. The other fixtures, an
+  HP™ LaserJet™ M28 (platen) and a feeder with a default namespace, two
+  setting profiles and a resolution range, were written from documentation
+  and sane-airscan's notes.
 - Memory: a page costs about six times its size transiently inside `http`
   (a 64 MiB page about 450 MB); `scanToPdf` peaks at about 6.7 times the job
   (72 MB of JPEG, 486 MB resident), mostly in `pdf`'s rendering.
-- Not tested against a real scanner.
+- Tested on an Epson™ ES-C380W: reading its capabilities and status over
+  HTTPS. No scan job has run on a real scanner.
 
 ## Known limitations and open questions
 
-- Fixtures should be replaced with captures from real devices.
+- The status and job fixtures are not captures from devices.
+- A feeder's `Justification` (centred paper) is not read; the caller sets `x`.
 - Pages are held in memory; streaming them to disk needs `http.openStream`
   (0.29.0, above the floor).
 - Only four adjustments are offered.

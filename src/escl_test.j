@@ -9,10 +9,12 @@
  * `httpd` server on a loopback port that plays a scanner from canned replies
  * and hands back what it received.
  *
- * The two capability documents follow the shape of an HP LaserJet M28
- * (flatbed only, `scan:` and `pwg:` prefixes) and of an Epson document
- * scanner (feeder only, simplex and duplex, `DocumentFormatExt`, a default
- * namespace). They are written for these tests, not captured from devices.
+ * `EPSON_CAPS` and `ET2850_CAPS` are the capability documents of an Epson
+ * ES-C380W (feeder) and ET-2850 (flatbed), captured 2026-12-26; line breaks
+ * added, serial number, UUID and address replaced. The other two are written
+ * for these tests: `HP_CAPS` follows the shape of an HP LaserJet M28 (flatbed
+ * only, `scan:` and `pwg:` prefixes), `FEEDER_CAPS` is a feeder with a
+ * default namespace, two setting profiles and a resolution range.
  */
 use httpd;
 use net;
@@ -80,11 +82,247 @@ def const HP_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
 </scan:ScannerCapabilities>
 ';
 
+# The ES-C380W lists the same for one side and for both.
+def const EPSON_INPUT as string init '
+      <scan:MinWidth>96</scan:MinWidth>
+      <scan:MaxWidth>2550</scan:MaxWidth>
+      <scan:MinHeight>96</scan:MinHeight>
+      <scan:MaxHeight>4650</scan:MaxHeight>
+      <scan:MaxXOffset>2454</scan:MaxXOffset>
+      <scan:MaxYOffset>4554</scan:MaxYOffset>
+      <scan:MaxScanRegions>1</scan:MaxScanRegions>
+      <scan:SettingProfiles>
+        <scan:SettingProfile>
+          <scan:ColorModes>
+            <scan:ColorMode>BlackAndWhite1</scan:ColorMode>
+            <scan:ColorMode>Grayscale8</scan:ColorMode>
+            <scan:ColorMode>RGB24</scan:ColorMode>
+          </scan:ColorModes>
+          <scan:DocumentFormats>
+            <pwg:DocumentFormat>application/pdf</pwg:DocumentFormat>
+            <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+            <scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt>
+            <scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt>
+          </scan:DocumentFormats>
+          <scan:SupportedResolutions><scan:DiscreteResolutions>
+            <scan:DiscreteResolution>
+              <scan:XResolution>100</scan:XResolution>
+              <scan:YResolution>100</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>200</scan:XResolution>
+              <scan:YResolution>200</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>300</scan:XResolution>
+              <scan:YResolution>300</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>600</scan:XResolution>
+              <scan:YResolution>600</scan:YResolution>
+            </scan:DiscreteResolution>
+          </scan:DiscreteResolutions></scan:SupportedResolutions>
+          <scan:ColorSpaces>
+            <scan:ColorSpace scan:default="true">sRGB</scan:ColorSpace>
+          </scan:ColorSpaces>
+          <scan:CcdChannels>
+            <scan:CcdChannel scan:default="true">NTSC</scan:CcdChannel>
+          </scan:CcdChannels>
+          <scan:BinaryRenderings>
+            <scan:BinaryRendering>Threshold</scan:BinaryRendering>
+            <scan:BinaryRendering scan:default="true">Halftone</scan:BinaryRendering>
+          </scan:BinaryRenderings>
+          <scan:ContentTypes>
+            <pwg:ContentType>Photo</pwg:ContentType>
+            <pwg:ContentType>Text</pwg:ContentType>
+            <pwg:ContentType>TextAndPhoto</pwg:ContentType>
+          </scan:ContentTypes>
+        </scan:SettingProfile>
+      </scan:SettingProfiles>
+      <scan:SupportedIntents>
+        <scan:Intent>Document</scan:Intent>
+        <scan:Intent>TextAndGraphic</scan:Intent>
+        <scan:Intent>Photo</scan:Intent>
+        <scan:Intent>Preview</scan:Intent>
+      </scan:SupportedIntents>
+      <scan:MaxOpticalXResolution>600</scan:MaxOpticalXResolution>
+      <scan:MaxOpticalYResolution>600</scan:MaxOpticalYResolution>
+      <scan:RiskyLeftMargin>17</scan:RiskyLeftMargin>
+      <scan:RiskyRightMargin>17</scan:RiskyRightMargin>
+      <scan:RiskyTopMargin>35</scan:RiskyTopMargin>
+      <scan:RiskyBottomMargin>35</scan:RiskyBottomMargin>
+';
+
+# Both Epson devices offer the same adjustments.
+def const EPSON_ADJUST as string init '  <scan:BrightnessSupport>
+    <scan:Min>-100</scan:Min>
+    <scan:Max>100</scan:Max>
+    <scan:Normal>0</scan:Normal>
+    <scan:Step>1</scan:Step>
+  </scan:BrightnessSupport>
+  <scan:CompressionFactorSupport>
+    <scan:Min>1</scan:Min>
+    <scan:Max>3</scan:Max>
+    <scan:Normal>2</scan:Normal>
+    <scan:Step>1</scan:Step>
+  </scan:CompressionFactorSupport>
+  <scan:ContrastSupport>
+    <scan:Min>-100</scan:Min>
+    <scan:Max>100</scan:Max>
+    <scan:Normal>0</scan:Normal>
+    <scan:Step>1</scan:Step>
+  </scan:ContrastSupport>
+  <scan:SharpenSupport>
+    <scan:Min>0</scan:Min>
+    <scan:Max>3</scan:Max>
+    <scan:Normal>2</scan:Normal>
+    <scan:Step>1</scan:Step>
+  </scan:SharpenSupport>
+  <scan:ThresholdSupport>
+    <scan:Min>0</scan:Min>
+    <scan:Max>255</scan:Max>
+    <scan:Normal>186</scan:Normal>
+    <scan:Step>1</scan:Step>
+  </scan:ThresholdSupport>
+';
+
 def const EPSON_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03"
+    xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+  <pwg:Version>2.9</pwg:Version>
+  <pwg:MakeAndModel>EPSON ES-C380W</pwg:MakeAndModel>
+  <pwg:SerialNumber>XXXX000000</pwg:SerialNumber>
+  <scan:UUID>cfe92100-67c4-11d4-a45f-000000000000</scan:UUID>
+  <scan:AdminURI>http://192.0.2.10:80/PRESENTATION/</scan:AdminURI>
+  <scan:IconURI>https://192.0.2.10:443/PRESENTATION/AIRPRINT/PRINTER_128.PNG</scan:IconURI>
+  <scan:Certifications>
+    <scan:Certification>
+      <scan:Name>mopria-certified-scan</scan:Name>
+      <scan:Version>1.4</scan:Version>
+    </scan:Certification>
+  </scan:Certifications>
+  <scan:Manufacturer>EPSON</scan:Manufacturer>
+  <scan:Adf>
+    <scan:AdfSimplexInputCaps>' +
+    EPSON_INPUT +
+    '    </scan:AdfSimplexInputCaps>
+    <scan:AdfDuplexInputCaps>' +
+    EPSON_INPUT +
+    '    </scan:AdfDuplexInputCaps>
+    <scan:FeederCapacity>499</scan:FeederCapacity>
+    <scan:Justification>
+      <pwg:XImagePosition>Center</pwg:XImagePosition>
+      <pwg:YImagePosition>Top</pwg:YImagePosition>
+    </scan:Justification>
+    <scan:AdfOptions>
+      <scan:AdfOption>DetectPaperLoaded</scan:AdfOption>
+      <scan:AdfOption>Duplex</scan:AdfOption>
+    </scan:AdfOptions>
+  </scan:Adf>
+' +
+    EPSON_ADJUST +
+    '</scan:ScannerCapabilities>
+';
+
+def const ET2850_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
+<scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03"
+    xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
+  <pwg:Version>2.63</pwg:Version>
+  <pwg:MakeAndModel>EPSON ET-2850 Series</pwg:MakeAndModel>
+  <pwg:SerialNumber>XXXX000001</pwg:SerialNumber>
+  <scan:UUID>cfe92100-67c4-11d4-a45f-000000000001</scan:UUID>
+  <scan:AdminURI>http://192.0.2.11:80/PRESENTATION/BONJOUR</scan:AdminURI>
+  <scan:IconURI>https://192.0.2.11:443/PRESENTATION/AIRPRINT/PRINTER_128.PNG</scan:IconURI>
+  <scan:Certifications>
+    <scan:Certification>
+      <scan:Name>mopria-certified-scan</scan:Name>
+      <scan:Version>1.3</scan:Version>
+    </scan:Certification>
+  </scan:Certifications>
+  <scan:Manufacturer>EPSON</scan:Manufacturer>
+  <scan:Platen>
+    <scan:PlatenInputCaps>
+      <scan:MinWidth>96</scan:MinWidth>
+      <scan:MaxWidth>2550</scan:MaxWidth>
+      <scan:MinHeight>96</scan:MinHeight>
+      <scan:MaxHeight>3510</scan:MaxHeight>
+      <scan:MaxScanRegions>1</scan:MaxScanRegions>
+      <scan:SettingProfiles>
+        <scan:SettingProfile>
+          <scan:ColorModes>
+            <scan:ColorMode>BlackAndWhite1</scan:ColorMode>
+            <scan:ColorMode>Grayscale8</scan:ColorMode>
+            <scan:ColorMode>RGB24</scan:ColorMode>
+          </scan:ColorModes>
+          <scan:DocumentFormats>
+            <pwg:DocumentFormat>application/pdf</pwg:DocumentFormat>
+            <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
+            <scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt>
+            <scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt>
+          </scan:DocumentFormats>
+          <scan:SupportedResolutions><scan:DiscreteResolutions>
+            <scan:DiscreteResolution>
+              <scan:XResolution>100</scan:XResolution>
+              <scan:YResolution>100</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>200</scan:XResolution>
+              <scan:YResolution>200</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>300</scan:XResolution>
+              <scan:YResolution>300</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>600</scan:XResolution>
+              <scan:YResolution>600</scan:YResolution>
+            </scan:DiscreteResolution>
+            <scan:DiscreteResolution>
+              <scan:XResolution>1200</scan:XResolution>
+              <scan:YResolution>1200</scan:YResolution>
+            </scan:DiscreteResolution>
+          </scan:DiscreteResolutions></scan:SupportedResolutions>
+          <scan:ColorSpaces>
+            <scan:ColorSpace scan:default="true">sRGB</scan:ColorSpace>
+          </scan:ColorSpaces>
+          <scan:CcdChannels>
+            <scan:CcdChannel scan:default="true">NTSC</scan:CcdChannel>
+          </scan:CcdChannels>
+          <scan:BinaryRenderings>
+            <scan:BinaryRendering>Threshold</scan:BinaryRendering>
+            <scan:BinaryRendering scan:default="true">Halftone</scan:BinaryRendering>
+          </scan:BinaryRenderings>
+          <scan:ContentTypes>
+            <pwg:ContentType>Photo</pwg:ContentType>
+            <pwg:ContentType>Text</pwg:ContentType>
+            <pwg:ContentType>TextAndPhoto</pwg:ContentType>
+          </scan:ContentTypes>
+        </scan:SettingProfile>
+      </scan:SettingProfiles>
+      <scan:SupportedIntents>
+        <scan:Intent>Document</scan:Intent>
+        <scan:Intent>TextAndGraphic</scan:Intent>
+        <scan:Intent>Photo</scan:Intent>
+        <scan:Intent>Preview</scan:Intent>
+      </scan:SupportedIntents>
+      <scan:MaxOpticalXResolution>1200</scan:MaxOpticalXResolution>
+      <scan:MaxOpticalYResolution>1200</scan:MaxOpticalYResolution>
+      <scan:RiskyLeftMargin>17</scan:RiskyLeftMargin>
+      <scan:RiskyRightMargin>17</scan:RiskyRightMargin>
+      <scan:RiskyTopMargin>17</scan:RiskyTopMargin>
+      <scan:RiskyBottomMargin>17</scan:RiskyBottomMargin>
+    </scan:PlatenInputCaps>
+  </scan:Platen>
+' +
+    EPSON_ADJUST +
+    '</scan:ScannerCapabilities>
+';
+
+def const FEEDER_CAPS as string init '<?xml version="1.0" encoding="UTF-8"?>
 <ScannerCapabilities xmlns="http://schemas.hp.com/imaging/escl/2011/05/03"
     xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
   <pwg:Version>2.6</pwg:Version>
-  <pwg:MakeAndModel>EPSON ES-C380W</pwg:MakeAndModel>
+  <pwg:MakeAndModel>Example Feeder 100</pwg:MakeAndModel>
   <Adf>
     <AdfSimplexInputCaps>
       <MinWidth>300</MinWidth>
@@ -504,8 +742,8 @@ func testParseCapabilitiesPlaten() {
 }
 
 func testParseCapabilitiesFeeder() {
-    def c as Capabilities init parseCapabilities(EPSON_CAPS);
-    testing.assertEqual($c.makeAndModel, "EPSON ES-C380W");
+    def c as Capabilities init parseCapabilities(FEEDER_CAPS);
+    testing.assertEqual($c.makeAndModel, "Example Feeder 100");
     testing.assertTrue($c.formatExt);
     testing.assertEqual($c.feederOptions, ["DetectPaperLoaded", "Duplex"]);
     testing.assertEqual(len($c.inputs), 2);
@@ -523,8 +761,113 @@ func testParseCapabilitiesFeeder() {
     testing.assertEqual($duplex.resolutions, [200, 300]);
 }
 
+func checkEpsonAdjustments(c as Capabilities) {
+    # CompressionFactor is offered too, but is not one of `ADJUSTMENTS`
+    testing.assertEqual(
+        $c.adjustments,
+        {
+            "Threshold": Adjustment{min: 0, max: 255, normal: 186, step: 1},
+            "Sharpen": Adjustment{min: 0, max: 3, normal: 2, step: 1},
+            "Contrast": Adjustment{min: -100, max: 100, normal: 0, step: 1},
+            "Brightness": Adjustment{min: -100, max: 100, normal: 0, step: 1}
+        });
+}
+
+# What a real ES-C380W reports.
+func testParseCapabilitiesEpson() {
+    def c as Capabilities init parseCapabilities(EPSON_CAPS);
+    testing.assertEqual($c.version, "2.9");
+    testing.assertEqual($c.makeAndModel, "EPSON ES-C380W");
+    testing.assertEqual($c.serialNumber, "XXXX000000");
+    testing.assertEqual($c.adminUri, "http://192.0.2.10:80/PRESENTATION/");
+    testing.assertEqual($c.feederOptions, ["DetectPaperLoaded", "Duplex"]);
+    testing.assertTrue($c.formatExt);
+    testing.assertEqual(len($c.inputs), 2);
+    for (def i in 0..2) {
+        def inp as Input init $c.inputs[$i];
+        testing.assertEqual($inp.source, FEEDER);
+        testing.assertEqual($inp.duplex, $i == 1);
+        testing.assertEqual([$inp.minWidth, $inp.maxWidth], [96, 2550]);
+        testing.assertEqual([$inp.minHeight, $inp.maxHeight], [96, 4650]);
+        testing.assertEqual($inp.colorModes, ["BlackAndWhite1", "Grayscale8", "RGB24"]);
+        testing.assertEqual($inp.formats, ["application/pdf", "image/jpeg"]);
+        testing.assertEqual($inp.resolutions, [100, 200, 300, 600]);
+        testing.assertEqual(len($inp.resolutionRanges), 0);
+        testing.assertEqual($inp.intents, ["Document", "TextAndGraphic", "Photo", "Preview"]);
+        testing.assertEqual($inp.binaryRenderings, ["Threshold", "Halftone"]);
+    }
+    checkEpsonAdjustments($c);
+}
+
+# What a real ET-2850 reports: a flatbed, no feeder.
+func testParseCapabilitiesEt2850() {
+    def c as Capabilities init parseCapabilities(ET2850_CAPS);
+    testing.assertEqual($c.version, "2.63");
+    testing.assertEqual($c.makeAndModel, "EPSON ET-2850 Series");
+    testing.assertTrue($c.formatExt);
+    testing.assertEqual(len($c.feederOptions), 0);
+    testing.assertEqual(len($c.inputs), 1);
+    def inp as Input init $c.inputs[0];
+    testing.assertEqual($inp.source, PLATEN);
+    testing.assertFalse($inp.duplex);
+    testing.assertEqual([$inp.minWidth, $inp.maxWidth], [96, 2550]);
+    testing.assertEqual([$inp.minHeight, $inp.maxHeight], [96, 3510]);
+    testing.assertEqual($inp.colorModes, ["BlackAndWhite1", "Grayscale8", "RGB24"]);
+    testing.assertEqual($inp.formats, ["application/pdf", "image/jpeg"]);
+    testing.assertEqual($inp.resolutions, [100, 200, 300, 600, 1200]);
+    testing.assertEqual($inp.intents, ["Document", "TextAndGraphic", "Photo", "Preview"]);
+    checkEpsonAdjustments($c);
+    # the default settings fit it: the glass, colour, 300 dpi, JPEG
+    def st as Settings init check($c, settings());
+    testing.assertEqual([$st.width, $st.height], [2550, 3510]);
+    def f as Settings init settings();
+    $f.source = FEEDER;
+    testing.assertContains(checkError($c, $f), "the scanner has no feeder");
+}
+
+# The scanner's default is Halftone, which garbles text, so a job must be able to ask for Threshold.
+func testBinaryRendering() {
+    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def st as Settings init feederSettings(false);
+    $st.format = "application/pdf";
+    $st.colorMode = "BlackAndWhite1";
+    # none set, none sent
+    testing.assertFalse(strings.contains(settingsXml($caps, $st), "BinaryRendering"));
+    $st.binaryRendering = "Threshold";
+    testing.assertContains(
+        settingsXml($caps, $st),
+        "  <scan:ColorMode>BlackAndWhite1</scan:ColorMode>\n" +
+            "  <scan:BinaryRendering>Threshold</scan:BinaryRendering>\n");
+    $st.binaryRendering = "Dither";
+    testing.assertContains(
+        checkError($caps, $st),
+        "not offered; the scanner has Threshold, Halftone");
+    $st.binaryRendering = "Threshold";
+    $st.colorMode = "Grayscale8";
+    testing.assertContains(checkError($caps, $st), "needs color mode BlackAndWhite1");
+    # a scanner that lists none
+    def none as Capabilities init $caps;
+    $none.inputs[0].binaryRenderings = [];
+    $st.colorMode = "BlackAndWhite1";
+    testing.assertContains(checkError($none, $st), "not offered; the scanner has none");
+}
+
+# A4 on the ES-C380W's centred feeder: narrower than the scan area, so it needs an offset.
+func testCheckEpsonCentredPage() {
+    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def st as Settings init feederSettings(true);
+    $st.resolution = 600;
+    $st.width = fromMm(210.0);
+    $st.height = fromMm(297.0);
+    $st.x = ($caps.inputs[1].maxWidth - $st.width) // 2;
+    def got as Settings init check($caps, $st);
+    testing.assertEqual([$got.x, $got.width, $got.height], [35, 2480, 3508]);
+    $st.x = 71;
+    testing.assertContains(checkError($caps, $st), "the scan area must be 96 to 2550 wide");
+}
+
 func testDuplexOptionWithoutDuplexCapsUsesSimplex() {
-    def x as string init strings.replace(EPSON_CAPS, "AdfDuplexInputCaps", "UnknownCaps");
+    def x as string init strings.replace(FEEDER_CAPS, "AdfDuplexInputCaps", "UnknownCaps");
     def c as Capabilities init parseCapabilities($x);
     testing.assertEqual(len($c.inputs), 2);
     testing.assertTrue($c.inputs[1].duplex);
@@ -602,7 +945,7 @@ func testCheckFillsTheScanArea() {
 }
 
 func testCheckAcceptsARangedResolution() {
-    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def caps as Capabilities init parseCapabilities(FEEDER_CAPS);
     def st as Settings init feederSettings(false);
     $st.resolution = 450;
     testing.assertEqual(check($caps, $st).resolution, 450);
@@ -647,7 +990,7 @@ func testCheckNamesWhatThePlatenLacks() {
 }
 
 func testCheckNamesWhatTheFeederLacks() {
-    def epson as Capabilities init parseCapabilities(EPSON_CAPS);
+    def epson as Capabilities init parseCapabilities(FEEDER_CAPS);
     testing.assertContains(checkError($epson, settings()), "the scanner has no platen");
     def q as Settings init feederSettings(false);
     $q.resolution = 425;
@@ -686,7 +1029,7 @@ func testSettingsXmlPlaten() {
 }
 
 func testSettingsXmlFeeder() {
-    def caps as Capabilities init parseCapabilities(EPSON_CAPS);
+    def caps as Capabilities init parseCapabilities(FEEDER_CAPS);
     def root as xml.Value init xml.decode(settingsXml($caps, feederSettings(true)));
     testing.assertEqual(textAt($root, "InputSource"), "Feeder");
     testing.assertEqual(textAt($root, "Duplex"), "true");
@@ -747,7 +1090,7 @@ func testScanPlaten() {
 
 func testScanFeederDuplex() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "front"),
@@ -765,7 +1108,8 @@ func testScanFeederDuplex() {
 }
 
 func testEmptyFeederIsRefusedBeforeTheJob() {
-    def f as Fake init fake([xmlReply(EPSON_CAPS), xmlReply(statusXml("ScannerAdfEmpty", "", ""))]);
+    def empty as string init statusXml("ScannerAdfEmpty", "", "");
+    def f as Fake init fake([xmlReply(FEEDER_CAPS), xmlReply($empty)]);
     def msg as string init "";
     try {
         scan(on($f), feederSettings(false));
@@ -779,7 +1123,7 @@ func testEmptyFeederIsRefusedBeforeTheJob() {
 
 func testJamAbortsAndCancels() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "front"),
@@ -991,7 +1335,7 @@ func testAScannerThatVanishesIsANetError() {
     def server as net.Listener init net.listen("127.0.0.1:0");
     def address as string init net.address($server);
     def replies as list of Canned init [
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "one")
@@ -1022,7 +1366,7 @@ func testScanToFiles() {
     def dir as string init fs.makeTempDir();
     defer fs.removeAll($dir);
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "one"),
@@ -1037,7 +1381,7 @@ func testScanToFiles() {
     testing.assertEqual(encoding.decode("utf-8", fs.readBytes($files[1])), "two");
 
     # the first name is taken: refused before any job
-    def g as Fake init fake([xmlReply(EPSON_CAPS)]);
+    def g as Fake init fake([xmlReply(FEEDER_CAPS)]);
     def msg as string init "";
     try {
         scanToFiles(on($g), feederSettings(false), $dir, "letter");
@@ -1104,7 +1448,7 @@ func testCancelRefused() {
 
 func testPageCapStopsARunawayJob() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "1"),
@@ -1180,7 +1524,7 @@ func testScanToFilesNeverWritesThroughALink() {
     fs.writeString($target, "keep me");
     fs.symlink($target, $dir + "/doc-002.jpg");
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "one"),
@@ -1627,7 +1971,7 @@ func refuseSecond(p as Page, n as int) {
 
 func testScanEach() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "page1"),
@@ -1639,7 +1983,7 @@ func testScanEach() {
     testing.assertEqual(scanEach(on($f), feederSettings(false), checkPage), 2);
     stopFake($f);
     def g as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "page1"),
@@ -1887,12 +2231,12 @@ func testScanSettingsDocumentIsPinned() {
   <scan:Duplex>true</scan:Duplex>
 </scan:ScanSettings>
 ';
-    testing.assertEqual(settingsXml(parseCapabilities(EPSON_CAPS), $st), $want);
+    testing.assertEqual(settingsXml(parseCapabilities(FEEDER_CAPS), $st), $want);
 }
 
 func testJobRequestsGoWhereTheyShould() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "front"),
@@ -1975,11 +2319,11 @@ func testHostileCapabilitiesFailFast() {
         $modes = $modes + "<ColorMode>m{$i}</ColorMode>";
     }
     def many as string init strings.replace(
-        EPSON_CAPS,
+        FEEDER_CAPS,
         "<ColorMode>Grayscale8</ColorMode>",
         $modes);
     def bulk as string init strings.replace(
-        EPSON_CAPS,
+        FEEDER_CAPS,
         "<AdfOptions>",
         "<x>" + strings.replicate("<y/>", 12000) + "</x><AdfOptions>");
     def cases as map of string to string init {};
@@ -2018,7 +2362,7 @@ func testControlsInDeviceTextComeBackAsQuestionMarks() {
 
 func testJobBytesAreCapped() {
     def f as Fake init fake([
-        xmlReply(EPSON_CAPS),
+        xmlReply(FEEDER_CAPS),
         xmlReply(statusXml("ScannerAdfLoaded", "", "")),
         created("/eSCL/ScanJobs/42"),
         pageReply("image/jpeg", "123456"),
@@ -2517,7 +2861,7 @@ func testRecordsOfOtherTypesCountAndCostLittle() {
 
 func testAFaultyFeederIsRefusedBeforeTheJob() {
     for (def fault in ["ScannerAdfJam", "ScannerAdfHatchOpen"]) {
-        def f as Fake init fake([xmlReply(EPSON_CAPS), xmlReply(statusXml($fault, "", ""))]);
+        def f as Fake init fake([xmlReply(FEEDER_CAPS), xmlReply(statusXml($fault, "", ""))]);
         def msg as string init "";
         try {
             scan(on($f), feederSettings(false));
@@ -2595,4 +2939,95 @@ func testALocalFailureIsAnEsclError() {
         testing.assertEqual($e.status, 0);
         testing.assertEqual($e.retryAfterMs, -1);
     }
+}
+
+# A cancelled task still sends the job's DELETE, or the scanner stays busy.
+func testACancelledScanCancelsTheJob() {
+    def f as Fake init fake([
+        xmlReply(HP_CAPS),
+        created("/eSCL/ScanJobs/42"),
+        bareReply(503),
+        bareReply(200)
+    ]);
+    def s as Scanner init on($f);
+    # the pause after the 503 is where the cancel finds the task
+    $s.options.retryMs = 20000;
+    $s.options.busyWaitMs = 20000;
+    def t as task of int init spawn {
+        return len(scan($s, settings()));
+    };
+    time.sleep(time.fromMilliseconds(500));
+    task.cancel($t);
+    def kind as string init "";
+    try {
+        task.wait($t);
+    } catch (e) {
+        $kind = $e.kind;
+    }
+    testing.assertEqual($kind, "cancelled");
+    testing.assertEqual(
+        calls(stopFake($f)),
+        [
+            "GET /eSCL/ScannerCapabilities",
+            "POST /eSCL/ScanJobs",
+            "GET /eSCL/ScanJobs/42/NextDocument",
+            "DELETE /eSCL/ScanJobs/42"
+        ]);
+}
+
+/**
+ * Take one request, never answer it, and see whether the client hangs up.
+ *
+ * @param l {net.Listener} the listener
+ * @return {string} `closed`, or the kind of the error after 3 s
+ */
+func hangUp(l as net.Listener) {
+    def c as net.Conn init net.accept($l);
+    defer net.close($c);
+    net.setReadDeadline($c, 3000);
+    try {
+        while (len(net.readBytes($c, 65536)) > 0) {
+        }
+    } catch (e) {
+        return $e.kind;
+    }
+    return "closed";
+}
+
+# With deadlineMs the request runs in a task of its own, which a cancelled
+# caller takes with it.
+func testACancelledCallerEndsItsRequest() {
+    def l as net.Listener init net.listen("127.0.0.1:0");
+    defer net.close($l);
+    def server as task of string init spawn {
+        return hangUp($l);
+    };
+    def o as Options;
+    $o.deadlineMs = 60000;
+    def s as Scanner init scannerWith(net.address($l), $o);
+    def t as task of string init spawn {
+        return status($s).state;
+    };
+    time.sleep(time.fromMilliseconds(300));
+    task.cancel($t);
+    def kind as string init "";
+    try {
+        task.wait($t);
+    } catch (e) {
+        $kind = $e.kind;
+    }
+    testing.assertEqual($kind, "cancelled");
+    testing.assertEqual(task.wait($server), "closed");
+}
+
+# A cap of the XML decoder is a reached cap, not a malformed document.
+func testDeepNestingIsALimit() {
+    def kind as string init "";
+    try {
+        parseStatus("<ScannerStatus>" + strings.replicate("<a>", 2000) +
+            strings.replicate("</a>", 2000) + "</ScannerStatus>");
+    } catch (e) {
+        $kind = $e.kind;
+    }
+    testing.assertEqual($kind, "limit");
 }
