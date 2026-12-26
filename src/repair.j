@@ -682,7 +682,12 @@ export func repairPdf(data as bytes) as list of escl.Page {
     for (def image in pageImages($f)) {
         def page as ccitt.Coding init coding($f, $image.value, len($out) + 1);
         def rows as list of bytes init ccitt.decode($data[$image.start..$image.end], $page);
-        $out[] = escl.Page{done: false, contentType: "image/png", data: png($rows, $page.columns)};
+        $out[] = escl.Page{
+            done: false,
+            contentType: "image/png",
+            data: png($rows, $page.columns),
+            rotate: 0
+        };
     }
     return $out;
 }

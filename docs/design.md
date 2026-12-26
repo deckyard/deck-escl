@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -11,7 +8,7 @@ It finds scanners by mDNS, reads their capabilities and status, checks
 settings against them, runs scan jobs page by page, and writes the pages as
 files or binds them into one PDF.
 
-Four modules:
+Five modules:
 
 - `escl`: discovery, capabilities, status, settings, jobs, pages and files.
 - `scanpdf`: binds JPEG and PNG pages into a PDF without decoding them. It is
@@ -20,6 +17,8 @@ Four modules:
 - `repair`: puts the pixels of a scanner that reverses each byte's bits (the
   Epson ES-C380W) back in order, from its PDF to 1-bit PNG pages.
 - `ccitt`: the CCITT Group 4 decoder `repair` needs.
+- `ink`: measures how dark a page is, for programs that sort out blank pages.
+  Separate, so that a program that only scans does not load `images`.
 
 Out of scope:
 
@@ -28,8 +27,10 @@ Out of scope:
   would need decoding to embed (transparency, interlacing) are refused by
   `scanpdf` rather than converted.
 - Adjustments other than brightness, contrast, sharpen and threshold.
-  Blank-page removal, compression and gamma are left out because their
-  element names are not confirmed by a source.
+  Compression and gamma are left out because their element names are not
+  confirmed by a source.
+- Deciding that a page is blank. `ink` measures; the threshold and what happens
+  to the page belong to the program.
 - Push scanning (scan-to-computer started at the device) and the WS-Scan
   protocol.
 
@@ -45,6 +46,17 @@ Out of scope:
   and adjustments. Zero pages, and a job the scanner lists as aborted or
   cancelled, are errors. A feeder job checks the feeder state first and
   reports a jam or an empty tray by name.
+- **Blank-page support belongs to the device, not to an input.** Every capture
+  that has the elements has them at the top level, with a value: Xerox™ B235,
+  Brother™ MFC-J497DW and DCP-J572DW say `false`, HP™ ScanJet™ Pro 4500 and
+  Brother DS-940DW offer detection and do not list removal. Both are for the
+  feeder, so `check` refuses them on the platen.
+- **Pages are turned in the PDF, not in the image.** eSCL has no rotation. A
+  matrix in front of the image keeps the JPEG as scanned, and needs no more of
+  the `pdf` module than a page's content. `scanToFiles` refuses the settings
+  instead of ignoring them. Finding the right way up is left to the program.
+- **The blank mark is read on request.** It is in `ScanImageInfo`, one more
+  request per page, so `imageInfo` returns it and `Page` does not have it.
 - **Busy is retried, nothing else is.** A 503 (busy, warming up, page not
   ready) is retried on every GET and on job creation for up to `busyWaitMs`,
   pausing `retryMs` or the scanner's `Retry-After`. A 409 on job creation is
@@ -168,6 +180,8 @@ treated as untrusted.
 - Pages are held in memory; streaming them to disk needs `http.openStream`
   (0.29.0, above the floor).
 - Only four adjustments are offered.
+- Blank-page detection and removal have not run on a real scanner; none of the
+  tested devices has them. `BlankPageSensitivitySupport` is not read.
 
 ## Dependencies on the interpreter
 

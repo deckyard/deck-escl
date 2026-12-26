@@ -7,7 +7,8 @@
  * Bind scanned pages into one PDF: each JPEG or PNG page becomes a PDF page
  * of its physical size, the image embedded as it came (nothing is decoded or
  * re-encoded). Image headers are checked first: PNGs with transparency or
- * interlacing, which would have to be decoded, are refused. A separate module
+ * interlacing, which would have to be decoded, are refused. `Page.rotate`
+ * turns a page without touching its image. A separate module
  * so that `escl` alone does not load `pdf.j`.
  *
  * @module scanpdf
@@ -316,6 +317,44 @@ func passOn(e as Error, context as string) {
 }
 
 /**
+ * A PDF page filled by an image, turned. The image data stays as it is: a
+ * transformation in front of the drawing turns it.
+ *
+ * @param img {pdf.Image} the image
+ * @param w {int} its width in points, before turning
+ * @param h {int} its height in points, before turning
+ * @param turn {int} degrees clockwise
+ * @param n {int} the page's number, for the error
+ * @return {pdf.Page} the page
+ * @throws {Error} kind "escl" unless `turn` is 0, 90, 180 or 270
+ */
+func placed(img as pdf.Image, w as int, h as int, turn as int, n as int) {
+    if ($turn == 0) {
+        return pdf.drawImage(pdf.page($w, $h), $img, 0, 0, $w, $h);
+    }
+    def pg as pdf.Page;
+    def matrix as string init "";
+    match ($turn) {
+        when 90 {
+            $pg = pdf.page($h, $w);
+            $matrix = "0 -1 1 0 0 {$w}";
+        }
+        when 180 {
+            $pg = pdf.page($w, $h);
+            $matrix = "-1 0 0 -1 {$w} {$h}";
+        }
+        when 270 {
+            $pg = pdf.page($h, $w);
+            $matrix = "0 1 -1 0 {$h} 0";
+        }
+        else { fail("page {$n} turns by 0, 90, 180 or 270 degrees, got {$turn}"); }
+    }
+    $pg = pdf.drawImage($pg, $img, 0, 0, $w, $h);
+    $pg.content = "q\n" + $matrix + " cm\n" + $pg.content + "Q\n";
+    return $pg;
+}
+
+/**
  * One PDF of these pages, in order, each page as large as the area scanned.
  *
  * @param pages {list of escl.Page} JPEG or PNG pages, as `escl.scan` returns them
@@ -362,7 +401,7 @@ export func build(pages as list of escl.Page, resolution as int) as bytes {
         }
         # straight into the document: a list set at the end would hold every
         # image twice; pdf.addImage / addPage would copy the document per page
-        $doc.pages[] = pdf.drawImage(pdf.page($w, $h), $img, 0, 0, $w, $h);
+        $doc.pages[] = placed($img, $w, $h, $pages[$i].rotate, $n);
         $doc.images[] = $img;
     }
     def out as bytes;
@@ -462,6 +501,10 @@ export func scanToPdf(s as escl.Scanner, st as escl.Settings, path as string) as
         if ($mend) {
             def mended as list of escl.Page init repaired($pages, $s.options);
             $count = len($mended);
+            # one PDF of the scanner may hold several pages: count them anew
+            for (def i in 0..$count) {
+                $mended[$i].rotate = escl.turnOf($st.rotate, $st.rotateBack, $i + 1);
+            }
             $data = build($mended, $st.resolution);
         } else {
             $data = build($pages, $st.resolution);

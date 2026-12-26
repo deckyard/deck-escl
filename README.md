@@ -51,13 +51,13 @@ tools/pack.sh dist                   # build the release archive
 ## Trademarks
 
 AirPrint™ is a trademark of Apple Inc. Mopria™ is a trademark of Mopria
-Alliance, Inc. HP™ and LaserJet™ are trademarks of HP Inc. Epson™ is a
-trademark of Seiko Epson Corporation. Other product and company names may be
+Alliance, Inc. HP™, LaserJet™ and ScanJet™ are trademarks of HP Inc. Epson™ is a
+trademark of Seiko Epson Corporation. Brother™ is a trademark of Brother
+Industries, Ltd. Xerox™ is a trademark of Xerox Corporation. Other product and company names may be
 trademarks of their respective owners. They are used only to identify the
 protocols and devices this deck works with; the test fixtures shaped like
 named devices are the deck's own data. This deck is an independent project,
-not affiliated with, sponsored or endorsed by Apple Inc., Mopria Alliance,
-Inc., HP Inc. or Seiko Epson Corporation.
+not affiliated with, sponsored or endorsed by any of them.
 
 ## Licence
 

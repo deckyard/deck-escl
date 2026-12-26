@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Scanning
 
 ## The whole job
@@ -105,6 +102,8 @@ request, and the error names what the input does offer:
 | `binaryRendering` | `""` (none sent) | `Input.binaryRenderings`; only with `BlackAndWhite1` |
 | `x`, `y`, `width`, `height` | `0` | the input's size; a 0 width or height reaches to the maximum |
 | `adjust` | `{}` (scanner defaults) | `Capabilities.adjustments` |
+| `rotate`, `rotateBack` | `0` | 0, 90, 180 or 270; `rotateBack` with `duplex` only |
+| `blankPageDetection`, `blankPageRemoval` | `false` | the `Capabilities` field of the same name; the feeder only |
 
 For `binaryRendering` and garbled pages, see [Black and white](black-and-white.md).
 
@@ -122,6 +121,9 @@ if (maps.has($caps.adjustments, "Brightness")) {
 `escl.check(caps, st)` runs the checks alone and returns the settings with
 the scan area filled in; `escl.settingsXml(caps, st)` shows the
 `ScanSettings` document a job would send.
+
+To turn pages or sort out blank ones, see
+[Blank and turned pages](blank-and-turned.md).
 
 ## What a scanner offers
 

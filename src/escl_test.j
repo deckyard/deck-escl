@@ -1469,7 +1469,10 @@ func testCancelRefused() {
         url: on($f).origin + "/eSCL/ScanJobs/7",
         pages: 0,
         bytes: 0,
-        platen: false
+        platen: false,
+        blankPageRemoval: false,
+        rotate: 0,
+        rotateBack: 0
     };
     def msg as string init "";
     try {
@@ -1965,7 +1968,10 @@ func testImageInfo() {
         url: $s.base + "/ScanJobs/7",
         pages: 1,
         bytes: 0,
-        platen: false
+        platen: false,
+        blankPageRemoval: false,
+        rotate: 0,
+        rotateBack: 0
     };
     def got as ImageInfo init imageInfo($job);
     testing.assertEqual($got.width, 2480);
@@ -1980,6 +1986,191 @@ func testImageInfo() {
     def seen as list of Seen init stopFake($f);
     testing.assertEqual($seen[0].path, "/eSCL/ScanJobs/7/ScanImageInfo");
     testing.assertEqual($msg, "escl: the scanner offers no ScanImageInfo for this job");
+}
+
+/**
+ * `FEEDER_CAPS` with these elements at the end of the document, where the
+ * devices that list them have them.
+ *
+ * @param more {string} the elements
+ * @return {string} the document
+ */
+func capsWith(more as string) {
+    def end as int init strings.lastIndexOf(FEEDER_CAPS, "</");
+    return FEEDER_CAPS[..$end] + $more + FEEDER_CAPS[$end..];
+}
+
+func testBlankPageSupportIsRead() {
+    # the values, not the presence: a Xerox B235 and a Brother MFC-J497DW say
+    # false, an HP ScanJet Pro 4500 offers the detection alone
+    def absent as Capabilities init parseCapabilities(FEEDER_CAPS);
+    testing.assertFalse($absent.blankPageDetection or $absent.blankPageRemoval);
+    def no as Capabilities init parseCapabilities(capsWith(
+        "<BlankPageDetection>false</BlankPageDetection>" +
+            "<BlankPageDetectionAndRemoval>false</BlankPageDetectionAndRemoval>"));
+    testing.assertFalse($no.blankPageDetection or $no.blankPageRemoval);
+    def marks as Capabilities init parseCapabilities(capsWith(
+        "<BlankPageDetection>true</BlankPageDetection>"));
+    testing.assertTrue($marks.blankPageDetection);
+    testing.assertFalse($marks.blankPageRemoval);
+    def drops as Capabilities init parseCapabilities(capsWith(
+        "<BlankPageDetectionAndRemoval> 1 </BlankPageDetectionAndRemoval>"));
+    testing.assertTrue($drops.blankPageRemoval);
+    testing.assertThrowsArgs(
+        "parseCapabilities",
+        [capsWith("<BlankPageDetection>maybe</BlankPageDetection>")],
+        "escl");
+}
+
+func testBlankPageSettings() {
+    def caps as Capabilities init parseCapabilities(FEEDER_CAPS);
+    def st as Settings init feederSettings(false);
+    testing.assertFalse(strings.contains(settingsXml($caps, $st), "BlankPage"));
+    $st.blankPageDetection = true;
+    testing.assertEqual(checkError($caps, $st), "escl: the scanner does not detect blank pages");
+    $caps.blankPageDetection = true;
+    def x as string init settingsXml($caps, $st);
+    testing.assertContains($x, "<scan:BlankPageDetection>true</scan:BlankPageDetection>");
+    testing.assertFalse(strings.contains($x, "BlankPageDetectionAndRemoval"));
+    # detection does not include removal
+    $st.blankPageRemoval = true;
+    testing.assertEqual(checkError($caps, $st), "escl: the scanner does not remove blank pages");
+    $caps.blankPageRemoval = true;
+    testing.assertContains(
+        settingsXml($caps, $st),
+        "<scan:BlankPageDetectionAndRemoval>true</scan:BlankPageDetectionAndRemoval>");
+    def platen as Capabilities init parseCapabilities(HP_CAPS);
+    $platen.blankPageRemoval = true;
+    def glass as Settings init settings();
+    $glass.blankPageRemoval = true;
+    testing.assertEqual(
+        checkError($platen, $glass),
+        "escl: blank page detection and removal need the feeder");
+}
+
+func testRotationIsChecked() {
+    def caps as Capabilities init parseCapabilities(FEEDER_CAPS);
+    $caps.blankPageRemoval = true;
+    def st as Settings init feederSettings(false);
+    $st.rotate = 45;
+    testing.assertEqual(
+        checkError($caps, $st),
+        "escl: a page turns by 0, 90, 180 or 270 degrees, got 45");
+    $st.rotate = 270;
+    testing.assertFalse(strings.contains(settingsXml($caps, $st), "270"));
+    $st.rotateBack = 180;
+    testing.assertEqual(checkError($caps, $st), "escl: rotateBack needs a duplex job");
+    $st = feederSettings(true);
+    $st.rotateBack = 180;
+    testing.assertEqual(checkError($caps, $st), "");
+    $st.blankPageRemoval = true;
+    testing.assertContains(checkError($caps, $st), "does not go with blank page removal");
+}
+
+func testTurnOf() {
+    testing.assertEqual(turnOf(90, 180, 1), 90);
+    testing.assertEqual(turnOf(90, 180, 2), 270);
+    testing.assertEqual(turnOf(270, 180, 4), 90);
+}
+
+func testPagesCarryTheirRotation() {
+    def f as Fake init fake([
+        xmlReply(FEEDER_CAPS),
+        xmlReply(statusXml("ScannerAdfLoaded", "", "")),
+        created("/eSCL/ScanJobs/42"),
+        pageReply("image/jpeg", "front1"),
+        pageReply("image/jpeg", "back1"),
+        pageReply("image/jpeg", "front2"),
+        pageReply("image/jpeg", "back2"),
+        bareReply(404),
+        xmlReply(statusXml("", "Completed", "JobCompletedSuccessfully")),
+        bareReply(200)
+    ]);
+    def st as Settings init feederSettings(true);
+    $st.rotate = 270;
+    $st.rotateBack = 180;
+    def turns as list of int init [];
+    for (def p in scan(on($f), $st)) {
+        $turns[] = $p.rotate;
+    }
+    stopFake($f);
+    testing.assertEqual($turns, [270, 90, 270, 90]);
+}
+
+func testScanToFilesRefusesToTurn() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def st as Settings init settings();
+    $st.rotate = 90;
+    def msg as string init "";
+    try {
+        # refused before the scanner is asked anything
+        scanToFiles(scanner("127.0.0.1:1"), $st, $dir, "page");
+    } catch (e) {
+        $msg = $e.message;
+    }
+    testing.assertContains($msg, "scanpdf.scanToPdf turns them");
+}
+
+func testImageInfoTellsABlankPage() {
+    def size as string init "<ActualWidth>10</ActualWidth><ActualHeight>20</ActualHeight>";
+    def f as Fake init fake([
+        xmlReply("<ScanImageInfo>" + $size + "</ScanImageInfo>"),
+        xmlReply("<ScanImageInfo>" + $size +
+            "<BlankPageDetected>false</BlankPageDetected></ScanImageInfo>"),
+        xmlReply("<ScanImageInfo>" + $size +
+            "<BlankPageDetected>true</BlankPageDetected></ScanImageInfo>")
+    ]);
+    def job as Job;
+    $job.scanner = on($f);
+    $job.url = $job.scanner.base + "/ScanJobs/7";
+    def got as list of ImageInfo init [];
+    for (def i in 0..3) {
+        $got[] = imageInfo($job);
+    }
+    stopFake($f);
+    testing.assertFalse($got[0].blankReported or $got[0].blank);
+    testing.assertTrue($got[1].blankReported);
+    testing.assertFalse($got[1].blank);
+    testing.assertTrue($got[2].blankReported and $got[2].blank);
+}
+
+func testRemovalCountsThePagesThatCame() {
+    # the scanner scanned 4 sides and sends 1
+    def caps as string init capsWith(
+        "<BlankPageDetectionAndRemoval>true</BlankPageDetectionAndRemoval>");
+    def st as Settings init feederSettings(false);
+    $st.blankPageRemoval = true;
+    def f as Fake init fake([
+        xmlReply($caps),
+        xmlReply(statusXml("ScannerAdfLoaded", "", "")),
+        created("/eSCL/ScanJobs/42"),
+        pageReply("image/jpeg", "page1"),
+        bareReply(404),
+        xmlReply(statusXml("", "Completed", "JobCompletedSuccessfully")),
+        bareReply(200)
+    ]);
+    testing.assertEqual(len(scan(on($f), $st)), 1);
+    stopFake($f);
+    # and a stack of blank sheets gives none, which the error says
+    def g as Fake init fake([
+        xmlReply($caps),
+        xmlReply(statusXml("ScannerAdfLoaded", "", "")),
+        created("/eSCL/ScanJobs/42"),
+        bareReply(404),
+        xmlReply(statusXml("", "Completed", "JobCompletedSuccessfully")),
+        bareReply(200)
+    ]);
+    def msg as string init "";
+    try {
+        scan(on($g), $st);
+    } catch (e) {
+        $msg = $e.message;
+    }
+    stopFake($g);
+    testing.assertEqual(
+        $msg,
+        "escl: the scanner returned no pages; it removes blank ones, so all may have been blank");
 }
 
 /**
@@ -2614,7 +2805,10 @@ func testPageContentTypeIsChecked() {
         url: $s.base + "/ScanJobs/1",
         pages: 0,
         bytes: 0,
-        platen: false
+        platen: false,
+        blankPageRemoval: false,
+        rotate: 0,
+        rotateBack: 0
     };
     # Refused by escl's own check, or before it by the http module, which
     # rejects control characters in a header; either way kind
@@ -2645,12 +2839,17 @@ func testPageExtensionFromItsBytes() {
     def wants as list of string init ["jpg", "png", "pdf", "tif", "tif", "bin"];
     for (def k in 0..len($kinds)) {
         testing.assertEqual(
-            pageExtension(Page{done: false, contentType: "", data: raw($kinds[$k])}),
+            pageExtension(Page{done: false, contentType: "", data: raw($kinds[$k]), rotate: 0}),
             $wants[$k]);
     }
     # a usable type wins over the bytes
     testing.assertEqual(
-        pageExtension(Page{done: false, contentType: "image/png", data: raw([255, 216, 255])}),
+        pageExtension(Page{
+            done: false,
+            contentType: "image/png",
+            data: raw([255, 216, 255]),
+            rotate: 0
+        }),
         "png");
 }
 
@@ -2774,7 +2973,10 @@ func testALoopOfYourOwnCountsAndFinishes() {
         url: $s2.base + "/ScanJobs/42",
         pages: 1,
         bytes: 2,
-        platen: false
+        platen: false,
+        blankPageRemoval: false,
+        rotate: 0,
+        rotateBack: 0
     };
     def msgs as list of string init [];
     for (def pages in [1, 0]) {

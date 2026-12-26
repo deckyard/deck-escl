@@ -242,6 +242,8 @@ export def struct Input {
  *   way too
  * @field adjustments {map of string to Adjustment} the image adjustments offered, keyed by a name
  *   in `ADJUSTMENTS` (`Brightness`, ...)
+ * @field blankPageDetection {bool} the scanner can mark blank feeder pages (`ImageInfo.blank`)
+ * @field blankPageRemoval {bool} the scanner can drop blank feeder pages
  */
 export def struct Capabilities {
     version as string,
@@ -253,7 +255,9 @@ export def struct Capabilities {
     inputs as list of Input,
     feederOptions as list of string,
     formatExt as bool,
-    adjustments as map of string to Adjustment
+    adjustments as map of string to Adjustment,
+    blankPageDetection as bool,
+    blankPageRemoval as bool
 };
 
 /**
@@ -312,6 +316,13 @@ export def struct Status {
  * @field height {int} the scan area's height, 1/300 inch (0 = to the maximum)
  * @field adjust {map of string to int} image adjustments to send, keyed by a name in `ADJUSTMENTS`;
  *   one not set keeps the scanner's default
+ * @field blankPageDetection {bool} have the scanner mark blank pages (the feeder only); read the
+ *   mark with `imageInfo` after each page
+ * @field blankPageRemoval {bool} have the scanner drop blank pages (the feeder only)
+ * @field rotate {int} degrees clockwise to turn every page: 0, 90, 180 or 270; for the PDF of
+ *   `scanpdf`, eSCL has no such setting
+ * @field rotateBack {int} degrees to turn the back sides of a duplex job on top of `rotate`: 180
+ *   for sheets that flip on the short edge
  */
 export def struct Settings {
     source as string,
@@ -325,7 +336,11 @@ export def struct Settings {
     y as int,
     width as int,
     height as int,
-    adjust as map of string to int
+    adjust as map of string to int,
+    blankPageDetection as bool,
+    blankPageRemoval as bool,
+    rotate as int,
+    rotateBack as int
 };
 
 /**
@@ -337,13 +352,19 @@ export def struct Settings {
  *   may too
  * @field bytes {int} how many bytes those pages hold
  * @field platen {bool} a platen job: one sheet, so `nextPage` ends it once `pages` counts one
+ * @field blankPageRemoval {bool} the scanner drops blank pages, so a job may give none
+ * @field rotate {int} `Settings.rotate`
+ * @field rotateBack {int} `Settings.rotateBack`: every second page is a back side
  */
 export def struct Job {
     scanner as Scanner,
     url as string,
     pages as int,
     bytes as int,
-    platen as bool
+    platen as bool,
+    blankPageRemoval as bool,
+    rotate as int,
+    rotateBack as int
 };
 
 /**
@@ -352,11 +373,14 @@ export def struct Job {
  * @field done {bool} true when the job has no more pages; the other fields are then empty
  * @field contentType {string} the page's MIME type, e.g. `image/jpeg`
  * @field data {bytes} the page, exactly as the scanner sent it
+ * @field rotate {int} degrees clockwise to turn it for reading: 0, 90, 180 or 270, from
+ *   `Settings.rotate`; `scanpdf.build` applies it, the `data` is not turned
  */
 export def struct Page {
     done as bool,
     contentType as string,
-    data as bytes
+    data as bytes,
+    rotate as int
 };
 
 /**
@@ -391,11 +415,15 @@ export def struct Found {
  * @field width {int} the image width in pixels
  * @field height {int} the image height in pixels
  * @field bytesPerLine {int} bytes per image row, 0 if not given
+ * @field blankReported {bool} the scanner says whether the page is blank
+ * @field blank {bool} it says the page is blank; false when it says nothing
  */
 export def struct ImageInfo {
     width as int,
     height as int,
-    bytesPerLine as int
+    bytesPerLine as int,
+    blankReported as bool,
+    blank as bool
 };
 
 /**
@@ -1375,6 +1403,25 @@ func intAt(node as xml.Value, name as string, absent as int) {
 }
 
 /**
+ * The truth value in the first child with this local name.
+ *
+ * @param node {xml.Value} the parent
+ * @param name {string} the local name
+ * @return {bool} the value, false when there is no such child
+ * @throws {Error} kind "escl" if the text is not an XML boolean
+ */
+func boolAt(node as xml.Value, name as string) {
+    if (not hasKid($node, $name)) {
+        return false;
+    }
+    def t as string init textAt($node, $name);
+    if ($t != "true" and $t != "1" and $t != "false" and $t != "0") {
+        fail("<{$name}> is not true or false: " + shown($t));
+    }
+    return $t == "true" or $t == "1";
+}
+
+/**
  * The trimmed texts of every child with this local name, each once, control
  * characters as `?`.
  *
@@ -1634,7 +1681,9 @@ func readCapabilities(root as xml.Value) {
         inputs: [],
         feederOptions: [],
         formatExt: false,
-        adjustments: {}
+        adjustments: {},
+        blankPageDetection: boolAt($root, "BlankPageDetection"),
+        blankPageRemoval: boolAt($root, "BlankPageDetectionAndRemoval")
     };
     for (def platen in kids($root, "Platen")) {
         for (def pc in kids($platen, "PlatenInputCaps")) {
@@ -1783,7 +1832,11 @@ export func settings() as Settings {
         y: 0,
         width: 0,
         height: 0,
-        adjust: {}
+        adjust: {},
+        blankPageDetection: false,
+        blankPageRemoval: false,
+        rotate: 0,
+        rotateBack: 0
     };
 }
 
@@ -1907,6 +1960,27 @@ export func check(caps as Capabilities, st as Settings) as Settings {
             fail("binary rendering " + shown($st.binaryRendering) +
                 " not offered; the scanner has " + listed($in2.binaryRenderings));
         }
+    }
+    if (($st.blankPageDetection or $st.blankPageRemoval) and $st.source != FEEDER) {
+        fail("blank page detection and removal need the feeder");
+    }
+    if ($st.blankPageDetection and not $caps.blankPageDetection) {
+        fail("the scanner does not detect blank pages");
+    }
+    if ($st.blankPageRemoval and not $caps.blankPageRemoval) {
+        fail("the scanner does not remove blank pages");
+    }
+    for (def turn in [$st.rotate, $st.rotateBack]) {
+        if (not lists.contains([0, 90, 180, 270], $turn)) {
+            fail("a page turns by 0, 90, 180 or 270 degrees, got {$turn}");
+        }
+    }
+    if ($st.rotateBack != 0 and not $st.duplex) {
+        fail("rotateBack needs a duplex job");
+    }
+    if ($st.rotateBack != 0 and $st.blankPageRemoval) {
+        fail("rotateBack does not go with blank page removal: which pages are back sides is not " +
+            "known once some are dropped");
     }
     for (def name in $st.adjust) {
         checkAdjustment($caps, $name, $st.adjust[$name]);
@@ -2046,6 +2120,12 @@ export func settingsXml(caps as Capabilities, st as Settings) as string {
             $x = $x + "  <scan:{$name}>{$v}</scan:{$name}>\n";
         }
     }
+    if ($s2.blankPageDetection) {
+        $x = $x + "  <scan:BlankPageDetection>true</scan:BlankPageDetection>\n";
+    }
+    if ($s2.blankPageRemoval) {
+        $x = $x + "  <scan:BlankPageDetectionAndRemoval>true</scan:BlankPageDetectionAndRemoval>\n";
+    }
     return $x + "</scan:ScanSettings>\n";
 }
 
@@ -2097,7 +2177,16 @@ export func start(s as Scanner, caps as Capabilities, st as Settings) as Job {
             "; the job was created and cannot be cancelled, so the scanner may stay busy until " +
                 "it gives up on it");
     }
-    return Job{scanner: $s, url: $url, pages: 0, bytes: 0, platen: $st.source == PLATEN};
+    return Job{
+        scanner: $s,
+        url: $url,
+        pages: 0,
+        bytes: 0,
+        platen: $st.source == PLATEN,
+        blankPageRemoval: $st.blankPageRemoval,
+        rotate: $st.rotate,
+        rotateBack: $st.rotateBack
+    };
 }
 
 /**
@@ -2116,10 +2205,26 @@ func mediaType(contentType as string) {
 }
 
 /**
+ * How far page `n` of a job is to be turned.
+ *
+ * @param rotate {int} `Settings.rotate`
+ * @param rotateBack {int} `Settings.rotateBack`
+ * @param n {int} the page's number, from 1; the even ones are back sides
+ * @return {int} degrees clockwise, 0 to 270
+ */
+export func turnOf(rotate as int, rotateBack as int, n as int) as int {
+    if ($n % 2 == 0) {
+        return ($rotate + $rotateBack) % 360;
+    }
+    return $rotate;
+}
+
+/**
  * Fetch the job's next page. A 404 means there are no more: the page comes
  * back with `done` true. A platen job is done once `pages` counts one, without
  * asking again. A page that is not ready (503) is waited for, up to
- * `busyWaitMs`.
+ * `busyWaitMs`. Its `rotate` follows from `pages`, so count each page with
+ * `countPage`.
  *
  * @param job {Job} the job
  * @return {Page} the page, or `done`
@@ -2130,7 +2235,7 @@ export func nextPage(job as Job) as Page {
     if ($job.platen and $job.pages >= 1) {
         # the platen holds one sheet: there is no second page to ask for
         def none as bytes;
-        return Page{done: true, contentType: "", data: $none};
+        return Page{done: true, contentType: "", data: $none, rotate: 0};
     }
     def r as Reply init sendPatiently(
         $job.scanner,
@@ -2141,7 +2246,7 @@ export func nextPage(job as Job) as Page {
     def n as int init $job.pages + 1;
     if ($r.status == 404) {
         def none as bytes;
-        return Page{done: true, contentType: "", data: $none};
+        return Page{done: true, contentType: "", data: $none, rotate: 0};
     }
     if ($r.status == 503) {
         failReply("page {$n} was not ready within {$job.scanner.options.busyWaitMs} ms", $r);
@@ -2156,7 +2261,12 @@ export func nextPage(job as Job) as Page {
     if ($kind != "" and not regex.matches(MEDIA_TYPE, $kind)) {
         fail("page {$n} has a malformed Content-Type: " + shown($r.contentType));
     }
-    return Page{done: false, contentType: $kind, data: $r.body};
+    return Page{
+        done: false,
+        contentType: $kind,
+        data: $r.body,
+        rotate: turnOf($job.rotate, $job.rotateBack, $n)
+    };
 }
 
 /**
@@ -2261,6 +2371,10 @@ export func finish(job as Job) as null {
         }
     }
     if ($job.pages == 0) {
+        if ($job.blankPageRemoval) {
+            fail("the scanner returned no pages; it removes blank ones, so all may have " +
+                "been blank");
+        }
         fail("the scanner returned no pages");
     }
     try {
@@ -2325,11 +2439,12 @@ export func scan(s as Scanner, st as Settings) as list of Page {
 }
 
 /**
- * Read the `ScanImageInfo` of the page last fetched: its size in pixels.
+ * Read the `ScanImageInfo` of the page last fetched: its size in pixels, and
+ * with `blankPageDetection` whether the scanner found it blank.
  * Not every scanner offers it.
  *
  * @param job {Job} the job
- * @return {ImageInfo} the image size
+ * @return {ImageInfo} the image size and the blank mark
  * @throws {Error} kind "escl" if the scanner does not offer it or the reply is unusable
  */
 export func imageInfo(job as Job) as ImageInfo {
@@ -2349,7 +2464,9 @@ export func imageInfo(job as Job) as ImageInfo {
     return ImageInfo{
         width: intAt($root, "ActualWidth", 0),
         height: intAt($root, "ActualHeight", 0),
-        bytesPerLine: intAt($root, "ActualBytesPerLine", 0)
+        bytesPerLine: intAt($root, "ActualBytesPerLine", 0),
+        blankReported: hasKid($root, "BlankPageDetected"),
+        blank: boolAt($root, "BlankPageDetected")
     };
 }
 
@@ -2552,6 +2669,10 @@ export func scanToFiles(
     }
     if (not fs.isDir($dir)) {
         fail("no such directory: " + shown($dir));
+    }
+    if ($st.rotate != 0 or $st.rotateBack != 0) {
+        fail("scanToFiles writes the pages as the scanner sent them, not turned; " +
+            "scanpdf.scanToPdf turns them");
     }
     def caps as Capabilities init capabilities($s);
     # wide enough for the last page allowed, so the names sort in page order

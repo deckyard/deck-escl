@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # escl cheatsheet
 
 Every export of `@deckyard/escl`. The guide is [Scanning](scanning.md).
@@ -39,13 +36,14 @@ Lengths are in 1/300 inch. Every error the deck raises is an `EsclError` (kind `
 |---|---|---|
 | `escl.scanEach(s as Scanner, st as Settings, handler as func)` | `int` | the whole job, calling `handler(page as Page, n as int)` per page instead of keeping it; returns the page count |
 | `escl.scan(s as Scanner, st as Settings)` | `list of Page` | the whole job, in memory; cancels it on failure; no pages, more than `maxPages` / `maxJobBytes` or an aborted job is an error; a finished job is deleted on the scanner |
-| `escl.scanToFiles(s as Scanner, st as Settings, dir as string, stem as string)` | `list of string` | the whole job into `<dir>/<stem>-001.<ext>`, ... (more digits when `maxPages` needs them), the extension from the page's type or, failing that, its first bytes; files are created exclusively, never overwritten or written through a link; an error names the files already written |
+| `escl.scanToFiles(s as Scanner, st as Settings, dir as string, stem as string)` | `list of string` | the whole job into `<dir>/<stem>-001.<ext>`, ... (more digits when `maxPages` needs them), the extension from the page's type or, failing that, its first bytes; files are created exclusively, never overwritten or written through a link; refused with `rotate` or `rotateBack` set; an error names the files already written |
 | `escl.start(s as Scanner, caps as Capabilities, st as Settings)` | `Job` | check the settings and create a job; a feeder job is refused when the feeder reports empty, jammed, open or misfed |
 | `escl.nextPage(job as Job)` | `Page` | the next page, or `done` at the end (404); a platen job is done after one counted page, without asking again |
+| `escl.turnOf(rotate as int, rotateBack as int, n as int)` | `int` | how far page `n` (from 1) is turned; the even pages are back sides |
 | `escl.countPage(job as Job, p as Page)` | `Job` | the job with the page counted, for a loop of your own; past `maxPages` or `maxJobBytes` is an error |
 | `escl.finish(job as Job)` | `null` | after the last page: fails if the status lists the job aborted or cancelled, or it gave no pages (an unreadable status does not fail it), then deletes the job on the scanner |
 | `escl.cancel(job as Job)` | `null` | delete the job; one the scanner no longer knows counts as cancelled |
-| `escl.imageInfo(job as Job)` | `ImageInfo` | `ScanImageInfo` of the page last fetched, where the scanner offers it |
+| `escl.imageInfo(job as Job)` | `ImageInfo` | `ScanImageInfo` of the page last fetched, where the scanner offers it: its size and, with `blankPageDetection`, whether it is blank |
 | `escl.extension(contentType as string)` | `string` | `jpg`, `png`, `pdf`, `tif`, else `bin` |
 | `escl.pageExtension(p as Page)` | `string` | the extension from the page's type or, failing that, its first bytes |
 
@@ -57,7 +55,7 @@ import "@deckyard/escl/scanpdf.j" as scanpdf;
 
 | Function | Returns | Does |
 |---|---|---|
-| `scanpdf.build(pages as list of escl.Page, resolution as int)` | `bytes` | one PDF of JPEG / PNG pages, each page the size scanned at `resolution` dpi; images embedded unchanged; PNGs with transparency or interlacing refused |
+| `scanpdf.build(pages as list of escl.Page, resolution as int)` | `bytes` | one PDF of JPEG / PNG pages, each page the size scanned at `resolution` dpi; images embedded unchanged and turned by `Page.rotate`; PNGs with transparency or interlacing refused |
 | `scanpdf.scanToPdf(s as escl.Scanner, st as escl.Settings, path as string)` | `int` | scan (format `image/jpeg` or `image/png`; with `reverseBitOrder` a `BlackAndWhite1` job is scanned as PDF and repaired) and write one PDF, created exclusively; the name is taken before the scan, and the pages of a failed job, or pages that cannot be bound or written, are kept as `<path without .pdf>-001.<ext>`, ... (`-2-001`, ... when taken); peak memory about seven times the job's size; returns the page count |
 
 ```jennifer
@@ -69,6 +67,16 @@ import "@deckyard/escl/ccitt.j" as ccitt;
 |---|---|---|
 | `repair.repairPdf(data as bytes)` | `list of escl.Page` | the pages of a `BlackAndWhite1` PDF whose bytes have their bits reversed, put in order, as 1-bit PNGs; any other kind of PDF is refused |
 | `ccitt.decode(data as bytes, page as ccitt.Coding)` | `list of bytes` | the packed rows of a CCITT Group 4 image, 1 is white; damaged or short data is refused |
+
+## Ink
+
+```jennifer
+import "@deckyard/escl/ink.j" as ink;
+```
+
+| Function | Returns | Does |
+|---|---|---|
+| `ink.coverage(page as escl.Page, margin as float, level as int)` | `float` | the share of a JPEG / PNG page darker than `level` (1 to 255), leaving out `margin` (0.0 to below 0.5) of the width and height at each edge; an estimate, 0.0 to 1.0 |
 
 ## Constants
 
@@ -148,6 +156,8 @@ How a CCITT image is coded (`ccitt.j`).
 | `feederOptions as list of string` | `AdfOption`s, e.g. `DetectPaperLoaded`, `Duplex` |
 | `formatExt as bool` | the device lists `DocumentFormatExt` |
 | `adjustments as map of string to Adjustment` | the adjustments offered, keyed by a name in `ADJUSTMENTS` |
+| `blankPageDetection as bool` | the scanner can mark blank feeder pages |
+| `blankPageRemoval as bool` | the scanner can drop blank feeder pages |
 
 ### `Input`
 
@@ -196,6 +206,8 @@ How a CCITT image is coded (`ccitt.j`).
 | `width as int` | pixels |
 | `height as int` | pixels |
 | `bytesPerLine as int` | bytes per row, 0 if not given |
+| `blankReported as bool` | the scanner says whether the page is blank |
+| `blank as bool` | it says the page is blank; false when it says nothing |
 
 ### `Range`
 
@@ -242,6 +254,10 @@ How a CCITT image is coded (`ccitt.j`).
 | `width as int` | 0 = to the maximum |
 | `height as int` | 0 = to the maximum |
 | `adjust as map of string to int` | adjustments to send, keyed by a name in `ADJUSTMENTS`; unset ones keep the scanner's default |
+| `blankPageDetection as bool` | have the scanner mark blank pages (the feeder only) |
+| `blankPageRemoval as bool` | have the scanner drop blank pages (the feeder only) |
+| `rotate as int` | degrees clockwise to turn every page in the PDF: 0, 90, 180, 270 |
+| `rotateBack as int` | degrees to turn back sides on top of `rotate`; duplex only, not with `blankPageRemoval` |
 
 ### `Job`
 
@@ -252,6 +268,9 @@ How a CCITT image is coded (`ccitt.j`).
 | `pages as int` | pages fetched, as `scan` counts them |
 | `bytes as int` | the bytes those pages hold |
 | `platen as bool` | a platen job: `nextPage` ends it after one counted page |
+| `blankPageRemoval as bool` | the scanner drops blank pages, so a job may give none |
+| `rotate as int` | `Settings.rotate` |
+| `rotateBack as int` | `Settings.rotateBack` |
 
 ### `Page`
 
@@ -260,3 +279,4 @@ How a CCITT image is coded (`ccitt.j`).
 | `done as bool` | no more pages; the other fields are empty |
 | `contentType as string` | the page's MIME type |
 | `data as bytes` | the page as sent |
+| `rotate as int` | degrees clockwise to turn it for reading; `data` is not turned |

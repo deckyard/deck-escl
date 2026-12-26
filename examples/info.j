@@ -56,6 +56,10 @@ def caps as escl.Capabilities init escl.capabilities($s);
 io.printf("%s (eSCL %s)\n", $caps.makeAndModel, $caps.version);
 io.printf("serial: %s\nadmin:  %s\n", $caps.serialNumber, $caps.adminUri);
 io.printf("feeder options: %s\n", strings.join($caps.feederOptions, ", "));
+io.printf(
+    "blank pages: detection %t, removal %t\n",
+    $caps.blankPageDetection,
+    $caps.blankPageRemoval);
 
 for (def inp in $caps.inputs) {
     def side as string init "simplex";

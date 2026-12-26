@@ -62,7 +62,8 @@ func imagePage(format as string, width as int, height as int) {
     return escl.Page{
         done: false,
         contentType: "image/" + $format,
-        data: images.encode($format, $img)
+        data: images.encode($format, $img),
+        rotate: 0
     };
 }
 
@@ -95,19 +96,49 @@ func testBuildSizesPagesFromPixelsAndResolution() {
     testing.assertTrue(binary.contains($doc, $jpeg.data));
 }
 
+func testBuildTurnsPages() {
+    def pages as list of escl.Page init [];
+    for (def turn in [0, 90, 180, 270]) {
+        def p as escl.Page init imagePage("jpeg", 300, 600);
+        $p.rotate = $turn;
+        $pages[] = $p;
+    }
+    def doc as bytes init build($pages, 150);
+    testing.assertEqual(occurrences($doc, "/MediaBox [0 0 144 288]"), 2);
+    testing.assertEqual(occurrences($doc, "/MediaBox [0 0 288 144]"), 2);
+    # the JPEG goes in as it came, whatever the turn
+    testing.assertTrue(binary.indexOf($doc, $pages[1].data) > 0);
+    # the lower left corner of the image goes to the upper left, upper right and lower right
+    def img as pdf.Image init pdf.loadImage("P1", $pages[0].data);
+    testing.assertContains(placed($img, 144, 288, 90, 1).content, "0 -1 1 0 0 144 cm");
+    testing.assertContains(placed($img, 144, 288, 180, 1).content, "-1 0 0 -1 144 288 cm");
+    testing.assertContains(placed($img, 144, 288, 270, 1).content, "0 1 -1 0 288 0 cm");
+    def odd as escl.Page init $pages[0];
+    $odd.rotate = 45;
+    def msg as string init "";
+    try {
+        build([$odd], 150);
+    } catch (e) {
+        $msg = $e.kind + " " + $e.message;
+    }
+    testing.assertContains($msg, "escl escl: page 1 turns by 0, 90, 180 or 270 degrees, got 45");
+}
+
 func testBuildRefusesWhatItCannotBind() {
     def pdfPage as escl.Page init escl.Page{
         done: false,
         contentType: "application/pdf",
-        data: encoding.encode("utf-8", "%PDF-1.4")
+        data: encoding.encode("utf-8", "%PDF-1.4"),
+        rotate: 0
     };
     def junk as escl.Page init escl.Page{
         done: false,
         contentType: "image/jpeg",
-        data: encoding.encode("utf-8", "not an image at all")
+        data: encoding.encode("utf-8", "not an image at all"),
+        rotate: 0
     };
     def none as bytes;
-    def end as escl.Page init escl.Page{done: true, contentType: "", data: $none};
+    def end as escl.Page init escl.Page{done: true, contentType: "", data: $none, rotate: 0};
     def cases as list of list of escl.Page init [[], [$pdfPage], [$junk], [$end]];
     def wants as list of string init [
         "there are no pages to bind",
@@ -299,7 +330,7 @@ func fakePng(kind as int, interlace as int, extra as string) {
     for (def i in 0..4) {
         $b[] = 0;
     }
-    return escl.Page{done: false, contentType: "image/png", data: $b};
+    return escl.Page{done: false, contentType: "image/png", data: $b, rotate: 0};
 }
 
 func testBuildChecksHeadersBeforeDecoding() {
@@ -329,20 +360,32 @@ func testBuildChecksHeadersBeforeDecoding() {
             1,
             17,
             0
-        ])
+        ]),
+        rotate: 0
     };
     def alpha as images.Image init images.create(400, 400, images.Color{r: 1, g: 2, b: 3, a: 100});
     def cases as list of escl.Page init [
         $huge,
-        escl.Page{done: false, contentType: "image/png", data: images.encode("png", $alpha)},
-        fakePng(6, 0, "IDAT"),
-        fakePng(2, 1, "IDAT"),
-        fakePng(2, 0, "tRNS"),
-        escl.Page{done: false, contentType: "image/jpeg", data: raw([255, 216, 255, 218, 0, 2])},
         escl.Page{
             done: false,
             contentType: "image/png",
-            data: raw([137, 80, 78, 71, 13, 10, 26, 10])
+            data: images.encode("png", $alpha),
+            rotate: 0
+        },
+        fakePng(6, 0, "IDAT"),
+        fakePng(2, 1, "IDAT"),
+        fakePng(2, 0, "tRNS"),
+        escl.Page{
+            done: false,
+            contentType: "image/jpeg",
+            data: raw([255, 216, 255, 218, 0, 2]),
+            rotate: 0
+        },
+        escl.Page{
+            done: false,
+            contentType: "image/png",
+            data: raw([137, 80, 78, 71, 13, 10, 26, 10]),
+            rotate: 0
         }
     ];
     def wants as list of string init [
@@ -423,7 +466,7 @@ func testHeaderWalksAreBounded() {
     }
     def cases as list of escl.Page init [
         pngOf($many),
-        escl.Page{done: false, contentType: "image/jpeg", data: $segs},
+        escl.Page{done: false, contentType: "image/jpeg", data: $segs, rotate: 0},
         pngOf(["IDAT", "tRNS", "IEND"]),
         pngOf(["IDAT", "IHDR", "IEND"]),
         pngOf(["IDAT", "PLTE", "IEND"]),
@@ -637,10 +680,17 @@ func garbledPdf(pages as int) {
     ]);
 }
 
-# scan these transfers in black and white with `reverseBitOrder`: the page count, or the error
-func scanReversed(transfers as list of bytes, maxPages as int, path as string) {
+# scan these transfers in black and white with `reverseBitOrder`: the page count, or the error;
+# a `back` other than 0 makes it a duplex job with that `rotateBack`
+func scanReversed(transfers as list of bytes, maxPages as int, path as string, back as int) {
     def none as bytes;
     def caps as string init strings.replace(CAPS, "RGB24", "BlackAndWhite1");
+    if ($back != 0) {
+        $caps = strings.replace(
+            $caps,
+            "<scan:Adf>",
+            "<scan:Adf><scan:AdfOptions><scan:AdfOption>Duplex</scan:AdfOption></scan:AdfOptions>");
+    }
     def replies as list of bytes init [
         encoding.encode("utf-8", $caps),
         encoding.encode("utf-8", STATUS),
@@ -665,6 +715,8 @@ func scanReversed(transfers as list of bytes, maxPages as int, path as string) {
     $st.source = escl.FEEDER;
     $st.resolution = 150;
     $st.colorMode = "BlackAndWhite1";
+    $st.duplex = $back != 0;
+    $st.rotateBack = $back;
     def out as string init "";
     try {
         $out = convert.toString(scanToPdf(escl.scannerWith(httpd.address($srv), $o), $st, $path));
@@ -680,24 +732,31 @@ func testScanToPdfRepairsReversedBits() {
     def dir as string init fs.makeTempDir();
     defer fs.removeAll($dir);
     # one transfer of two pages, one of one
-    testing.assertEqual(scanReversed([garbledPdf(2), garbledPdf(1)], 0, $dir + "/a.pdf"), "3");
+    testing.assertEqual(scanReversed([garbledPdf(2), garbledPdf(1)], 0, $dir + "/a.pdf", 0), "3");
     def doc as bytes init fs.readBytes($dir + "/a.pdf");
     testing.assertEqual(occurrences($doc, "/MediaBox [0 0 96 12]"), 3);
     testing.assertEqual(occurrences($doc, "/Width 200"), 3);
     testing.assertEqual(occurrences($doc, "/CCITTFaxDecode"), 0);
+    # back sides are counted by page, not by transfer: the second of three
+    testing.assertEqual(
+        scanReversed([garbledPdf(2), garbledPdf(1)], 0, $dir + "/turned.pdf", 90),
+        "3");
+    $doc = fs.readBytes($dir + "/turned.pdf");
+    testing.assertEqual(occurrences($doc, "/MediaBox [0 0 96 12]"), 2);
+    testing.assertEqual(occurrences($doc, "/MediaBox [0 0 12 96]"), 1);
 }
 
 func testScanToPdfKeepsThePdfsItCannotRepair() {
     def dir as string init fs.makeTempDir();
     defer fs.removeAll($dir);
     def other as bytes init encoding.encode("utf-8", "%PDF-1.4\n");
-    def msg as string init scanReversed([garbledPdf(1), $other], 0, $dir + "/a.pdf");
+    def msg as string init scanReversed([garbledPdf(1), $other], 0, $dir + "/a.pdf", 0);
     testing.assertContains($msg, "escl escl: the scanner's PDF has");
     testing.assertContains($msg, "2 of the 2 scanned page(s) were kept as");
     testing.assertEqual(fs.readBytes($dir + "/a-001.pdf"), garbledPdf(1));
     testing.assertFalse(fs.exists($dir + "/a.pdf"));
     # the page cap counts the pages in the PDFs too
-    $msg = scanReversed([garbledPdf(3)], 2, $dir + "/b.pdf");
+    $msg = scanReversed([garbledPdf(3)], 2, $dir + "/b.pdf", 0);
     testing.assertContains($msg, "limit escl: the job gave more than 2 pages");
 }
 
