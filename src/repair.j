@@ -29,7 +29,7 @@ import "./escl.j" as escl;
 /** The most values nested in one another. */
 def const MAX_DEPTH as int init 32;
 
-/** The most values in one array or dictionary, and the most objects in a file. */
+/** The most values in one array or dictionary, objects in a file, page tree nodes to visit. */
 def const MAX_ENTRIES as int init 10000;
 
 /** The most characters of a name or number. */
@@ -89,16 +89,17 @@ def struct File {
 };
 
 /**
- * A page tree node still to visit.
+ * A page tree node still to visit. What it inherits is named by the node that
+ * has it, not copied: many pages may share a large dictionary.
  *
- * @field ref {Value} the reference to it
- * @field resources {Value} the resources it inherits
- * @field rotate {Value} the rotation it inherits
+ * @field num {int} its object
+ * @field resources {int} the object of the nearest node with `/Resources`, 0 for none
+ * @field rotate {int} the object of the nearest node with `/Rotate`, 0 for none
  */
 def struct Node {
-    ref as Value,
-    resources as Value,
-    rotate as Value
+    num as int,
+    resources as int,
+    rotate as int
 };
 
 /**
@@ -503,40 +504,70 @@ func readFile(d as bytes) {
     return checkEnds($f);
 }
 
+# the object a page tree's reference names
+func nodeNum(v as Value) {
+    if ($v.kind != "ref") {
+        fail("the scanner's PDF has a malformed page tree");
+    }
+    return $v.num;
+}
+
+# what the page tree node `num` has under a key, a reference followed; kind "" for node 0
+func inherited(f as File, num as int, key as string) {
+    def none as Value;
+    if ($num == 0) {
+        return $none;
+    }
+    return at($f, $f.objects[$num].value, $key);
+}
+
 /**
  * The image of each page, in order.
  *
  * @param f {File} the file
  * @return {list of Object} the images
  * @throws {Error} kind "escl" if a page is rotated or has not exactly one image; kind "limit" past
- *   `escl.DEFAULT_MAX_PAGES`
+ *   `escl.DEFAULT_MAX_PAGES` or `MAX_ENTRIES` nodes to visit
  */
 func pageImages(f as File) {
     def out as list of Object init [];
     def seen as map of int to bool init {};
-    def none as Value;
+    # a stack, its first `left` nodes still to visit
     def todo as list of Node init [
-        Node{ref: get(object($f, $f.root).value, "Pages"), resources: $none, rotate: $none}
+        Node{num: nodeNum(get(object($f, $f.root).value, "Pages")), resources: 0, rotate: 0}
     ];
-    while (len($todo) > 0) {
-        def node as Node init $todo[len($todo) - 1];
-        $todo = $todo[..len($todo) - 1];
-        def v as Value init object($f, $node.ref).value;
-        if ($node.ref.kind != "ref" or $v.kind != "dict" or maps.has($seen, $node.ref.num)) {
+    def left as int init 1;
+    while ($left > 0) {
+        $left = $left - 1;
+        def node as Node init $todo[$left];
+        if (not maps.has($f.objects, $node.num) or maps.has($seen, $node.num)) {
             fail("the scanner's PDF has a malformed page tree");
         }
-        $seen[$node.ref.num] = true;
+        $seen[$node.num] = true;
+        def v as Value init $f.objects[$node.num].value;
+        if ($v.kind != "dict") {
+            fail("the scanner's PDF has a malformed page tree");
+        }
         if (get($v, "Resources").kind != "") {
-            $node.resources = at($f, $v, "Resources");
+            $node.resources = $node.num;
         }
         if (get($v, "Rotate").kind != "") {
-            $node.rotate = at($f, $v, "Rotate");
+            $node.rotate = $node.num;
         }
         if (get($v, "Kids").kind != "") {
             def kids as list of Value init at($f, $v, "Kids").items;
+            if ($left + len($kids) > MAX_ENTRIES) {
+                failLimit("the scanner's PDF has a page tree of more than {MAX_ENTRIES} nodes");
+            }
             def i as int init len($kids) - 1;
             while ($i >= 0) {
-                $todo[] = Node{ref: $kids[$i], resources: $node.resources, rotate: $node.rotate};
+                $node.num = nodeNum($kids[$i]);
+                if ($left < len($todo)) {
+                    $todo[$left] = $node;
+                } else {
+                    $todo[] = $node;
+                }
+                $left = $left + 1;
                 $i = $i - 1;
             }
             continue;
@@ -545,11 +576,12 @@ func pageImages(f as File) {
         if ($n > escl.DEFAULT_MAX_PAGES) {
             failLimit("the scanner's PDF has more than {escl.DEFAULT_MAX_PAGES} pages");
         }
-        if ($node.rotate.kind != "" and ($node.rotate.kind != "int" or $node.rotate.num != 0)) {
+        def rotate as Value init inherited($f, $node.rotate, "Rotate");
+        if ($rotate.kind != "" and ($rotate.kind != "int" or $rotate.num != 0)) {
             fail("page {$n} of the scanner's PDF is rotated, which this deck does not read");
         }
         def images as list of Object init [];
-        def xobjects as Value init at($f, $node.resources, "XObject");
+        def xobjects as Value init at($f, inherited($f, $node.resources, "Resources"), "XObject");
         for (def name in $xobjects.keys) {
             def o as Object init object($f, $xobjects.keys[$name]);
             if (get($o.value, "Subtype").text == "Image" and $o.start >= 0) {

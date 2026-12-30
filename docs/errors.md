@@ -8,7 +8,8 @@ reply. Its `status` is the HTTP status of a refused
 request (0 otherwise) and `retryAfterMs` the scanner's `Retry-After` (-1 when
 it gave none), so a busy scanner (503) says how long to wait. A reached cap is
 `Error{kind: "limit"}`: an oversized reply or document, a job past its page
-or byte limit, an image with too many PNG chunks or JPEG segments. A read
+or byte limit, an image with too many PNG chunks or JPEG segments, a scanner's PDF with too
+many objects or page tree nodes. A read
 that stalls past `Options.timeoutMs`, or a request past
 `Options.deadlineMs`, is kind `"timeout"`; a connection the scanner closes
 mid-reply `"closed"`; a cancelled task `"cancelled"` (its job on the
@@ -17,9 +18,10 @@ the deck cannot reach, or one that resets or drops the connection, is the
 `net.NetError` (kind `"net"`) that `net` threw: `reason` says `refused`,
 `reset`, `unreachable`, `dns` or `tls`, and `sent` / `replied` what had got
 through; anything the deck adds (a cancel that failed too, the pages written
-or kept) is appended to its message, its fields stay as they were. An error
-your own `scanEach` handler throws reaches you with its own kind, and if
-cancelling the job then fails too, that is added to its message.
+or kept) is appended to its message, its fields stay as they were. What your
+own `scanEach` handler throws reaches you as it is; if cancelling the job
+then fails too, that is added to the message of an `Error`, an `EsclError` or
+a `net.NetError`.
 
 ## Text from a scanner
 

@@ -1902,6 +1902,10 @@ func testLoginRules() {
         }
         testing.assertContains($msg, $cases[$addr]);
     }
+    $o.allowInsecureAuth = true;
+    testing.assertEqual(scannerWith("10.0.0.5", $o).origin, "http://10.0.0.5");
+    # the old name still allows it
+    $o.allowInsecureAuth = false;
     $o.allowPlainAuth = true;
     testing.assertEqual(scannerWith("10.0.0.5", $o).origin, "http://10.0.0.5");
     def bad as list of Options init [$o, $o, $o];
@@ -1929,7 +1933,7 @@ func testLoginIsSentAndRefusalsExplained() {
     def o as Options;
     $o.username = "scan";
     $o.password = "secret";
-    $o.allowPlainAuth = true;
+    $o.allowInsecureAuth = true;
     $o.timeoutMs = 5000;
     def s as Scanner init scannerWith($f.address, $o);
     capabilities($s);
@@ -2227,6 +2231,64 @@ func testScanEach() {
     testing.assertEqual($seen[5].method, "DELETE");
 }
 
+/** A caller's own error, without a kind. */
+def struct Halt {
+    page as int
+};
+
+/** A caller's own error under a kind the deck uses. */
+def struct OwnNet {
+    kind as string,
+    page as int
+};
+
+# `scanEach` handlers that throw something else than an Error
+func throwText(p as Page, n as int) {
+    throw "stop"; # lint-disable: L104
+}
+func throwHalt(p as Page, n as int) {
+    throw Halt{page: $n}; # lint-disable: L104
+}
+func throwOwnNet(p as Page, n as int) {
+    throw OwnNet{kind: "net", page: $n}; # lint-disable: L104
+}
+
+/**
+ * Scan with a handler that throws, the scanner answering the cancel.
+ *
+ * @param handler {func} the handler
+ * @param cancelled {int} the status the cancel gets
+ * @return {string} what `scanEach` throws, as text, and the last request's method
+ */
+func thrownBy(handler as func, cancelled as int) {
+    def f as Fake init fake([
+        xmlReply(FEEDER_CAPS),
+        xmlReply(statusXml("ScannerAdfLoaded", "", "")),
+        created("/eSCL/ScanJobs/42"),
+        pageReply("image/jpeg", "page1"),
+        bareReply($cancelled)
+    ]);
+    def got as string init "nothing";
+    try {
+        scanEach(on($f), feederSettings(false), $handler);
+    } catch (e) {
+        $got = convert.toString($e);
+    }
+    def seen as list of Seen init stopFake($f);
+    return $got + " " + $seen[len($seen) - 1].method;
+}
+
+func testScanEachCancelsWhateverTheHandlerThrows() {
+    # the value passes through, and stays as it is when the cancel fails too
+    for (def cancelled in [200, 500]) {
+        testing.assertEqual(thrownBy(throwText, $cancelled), "stop DELETE");
+        testing.assertEqual(thrownBy(throwHalt, $cancelled), "Halt\{page: 1\} DELETE");
+        testing.assertEqual(
+            thrownBy(throwOwnNet, $cancelled),
+            'OwnNet{kind: "net", page: 1} DELETE');
+    }
+}
+
 func testQueriesAreNotAnswers() {
     def empty as Records init Records{ptrs: [], srvs: {}, txts: {}, addrs: {}, count: 0};
     def asAnswer as bytes init answer([
@@ -2306,7 +2368,7 @@ func testLoginNeedsAVerifiedCertificate() {
         $msg = $e.message;
     }
     testing.assertContains($msg, "refusing to send a login to an unverified certificate");
-    $o.allowPlainAuth = true;
+    $o.allowInsecureAuth = true;
     testing.assertEqual(scannerWith("https://10.0.0.5", $o).origin, "https://10.0.0.5");
 }
 

@@ -90,6 +90,8 @@ Out of scope:
   length, and refuses what it does not know (other filters, several images to
   a page, rotation, encryption, object streams, a width that is not a multiple
   of 8, whose edge pixels may be lost) instead of guessing.
+  A page inherits its resources through the number of the node that has them:
+  a copy per page let a 36 KB file with one large dictionary fill the memory.
 - **The CCITT decoder works on colour changes, not pixels**, and draws only
   the ink of a row; the bits are reversed in the masks it draws with, so the
   repair costs no pass of its own. Data that is damaged or short is an error,
@@ -152,7 +154,7 @@ treated as untrusted.
 - Device text in error messages is clipped to 80 characters with control
   and invisible formatting characters shown as `?`.
 - A login (HTTP Basic) is sent only over HTTPS with a verified certificate,
-  unless `allowPlainAuth` is set. Most scanners have a self-signed
+  unless `allowInsecureAuth` is set. Most scanners have a self-signed
   certificate: pin it with `caCert` rather than `skipVerify`.
 
 ## Testing and validation

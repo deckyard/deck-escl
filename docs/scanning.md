@@ -74,8 +74,9 @@ already scanned are kept as `letter-001.jpg`, ... beside it (`letter-2-001.jpg`,
 ## Page by page
 
 `escl.scanEach(s, st, handler)` calls `handler(page, n)` as each page
-arrives and keeps nothing, for jobs too long to hold in memory. An error the
-handler throws cancels the job and reaches the caller.
+arrives and keeps nothing, for jobs too long to hold in memory. Whatever the
+handler throws (an error, a struct of yours, a string) cancels the job and
+reaches the caller.
 
 ```jennifer
 func store(p as escl.Page, n as int) {
@@ -198,7 +199,7 @@ A scanner that protects scanning with a password (HTTP Basic) takes
 protected: on a plain `http` address, where anyone on the network can read
 it, and with `skipVerify`, where anyone can pose as the scanner. Use the
 scanner's `https` address with its certificate pinned in `caCert`, or set
-`allowPlainAuth` to accept the risk. A 401 says whether a login was
+`allowInsecureAuth` to accept the risk. A 401 says whether a login was
 missing or refused. A login written into the address (`user:pass@host`) is
 refused, and never echoed in the error.
 

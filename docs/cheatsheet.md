@@ -6,7 +6,7 @@ Every export of `@deckyard/escl`. The guide is [Scanning](scanning.md).
 import "@deckyard/escl/" as escl;
 ```
 
-Lengths are in 1/300 inch. Every error the deck raises is an `EsclError` (kind `"escl"`), except a reached cap (an oversized reply or document, `maxPages`, `maxJobBytes`, too many PNG chunks or JPEG segments): `Error{kind: "limit"}`, a read that stalls past `timeoutMs` or a request past `deadlineMs`: `"timeout"`, a connection closed mid-reply: `"closed"`, a cancelled task: `"cancelled"`, and a network failure (refused, reset, unreachable, DNS, TLS): the `net.NetError` (kind `"net"`) `net` threw, with what the deck adds (a failed cancel, the pages written or kept) appended to its message; a `scanEach` handler's own error keeps its kind (a failed cancel is added to its message). Text from a scanner comes back with control, bidirectional-text and invisible format characters as `?`. A login belongs in `Options`; an address holding `@` is refused.
+Lengths are in 1/300 inch. Every error the deck raises is an `EsclError` (kind `"escl"`), except a reached cap (an oversized reply or document, `maxPages`, `maxJobBytes`, too many PNG chunks or JPEG segments): `Error{kind: "limit"}`, a read that stalls past `timeoutMs` or a request past `deadlineMs`: `"timeout"`, a connection closed mid-reply: `"closed"`, a cancelled task: `"cancelled"`, and a network failure (refused, reset, unreachable, DNS, TLS): the `net.NetError` (kind `"net"`) `net` threw, with what the deck adds (a failed cancel, the pages written or kept) appended to its message; what a `scanEach` handler throws comes back as it is (a failed cancel is added to an error's message). Text from a scanner comes back with control, bidirectional-text and invisible format characters as `?`. A login belongs in `Options`; an address holding `@` is refused.
 
 ## Scanners
 
@@ -121,7 +121,8 @@ Every error of kind `"escl"`.
 | `username as string` | an HTTP Basic login, `""` for none |
 | `password as string` | its password |
 | `reverseBitOrder as bool` | the scanner reverses the 8 pixels of every byte of `BlackAndWhite1` pages (Epson ES-C380W): `scanToPdf` repairs them; nothing else reads it |
-| `allowPlainAuth as bool` | allow the login over plain `http` or with `skipVerify`; otherwise a login needs `https` with a verified (or `caCert`-pinned) certificate |
+| `allowInsecureAuth as bool` | allow the login over plain `http` or with `skipVerify`; otherwise a login needs `https` with a verified (or `caCert`-pinned) certificate |
+| `allowPlainAuth as bool` | deprecated: the old name of `allowInsecureAuth` |
 
 ### `Coding`
 

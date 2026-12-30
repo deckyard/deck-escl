@@ -165,6 +165,51 @@ func testRefusesOtherPages() {
         "a malformed page tree");
 }
 
+# a scan whose page tree is these objects from number 2 on, a page's image being
+# the last object
+func treeOf(nodes as list of string) {
+    def none as bytes;
+    def parts as list of bytes init [raw("<< /Type /Catalog /Pages 2 0 R >>"), $none];
+    for (def node in $nodes) {
+        $parts[] = raw("<< " + $node + " >>");
+        $parts[] = $none;
+    }
+    $parts[] = raw("<< " + IMAGE + " /Length {len(GARBLED)} >>");
+    $parts[] = GARBLED;
+    return file($parts, "<< /Root 1 0 R >>");
+}
+
+func testPagesInheritFromTheNearestNode() {
+    def images as string init "/Resources << /XObject << /Im0 7 0 R >> >>";
+    testing.assertEqual(
+        len(repairPdf(treeOf([
+            "/Kids [3 0 R 4 0 R] /Rotate 90 " + $images,
+            "/Type /Page /Rotate 0",
+            "/Kids [5 0 R 6 0 R] /Rotate 0",
+            "/Type /Page",
+            "/Type /Page"
+        ]))),
+        3);
+    def middle as string init "/Kids [5 0 R 6 0 R] /Resources << >>";
+    testing.assertContains(
+        problem(treeOf(["/Kids [3 0 R 4 0 R] " + $images, "/Type /Page", $middle, "", ""])),
+        "page 2 of the scanner's PDF has 0 images");
+    testing.assertContains(
+        problem(treeOf(["/Kids [3 0 R 4 0 R] /Rotate 90 " + $images, "/Rotate 0", "", "", ""])),
+        "page 2 of the scanner's PDF is rotated");
+    testing.assertContains(
+        problem(treeOf(["/Kids [3 0 R 3 0 R] " + $images, "", "", "", ""])),
+        "a malformed page tree");
+}
+
+func testAPageTreeIsCapped() {
+    # each list is under the cap, the nodes to visit are not
+    def half as string init strings.replicate(" 9 0 R", MAX_ENTRIES // 2 + 1);
+    testing.assertEqual(
+        problem(treeOf(["/Kids [3 0 R" + $half + "]", "/Kids [" + $half + "]"])),
+        "limit escl: the scanner's PDF has a page tree of more than 10000 nodes");
+}
+
 func testRefusesOtherFiles() {
     def none as bytes;
     def catalog as bytes init raw("<< /Type /Catalog /Pages 2 0 R >>");

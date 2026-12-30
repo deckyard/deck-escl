@@ -128,9 +128,11 @@ def const LETTERS as string init "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRST
  *   `scanpdf.scanToPdf` (0 = `DEFAULT_MAX_PAGES`)
  * @field username {string} a login for scanners that want one (HTTP Basic); `""` for none
  * @field password {string} the password for `username`
- * @field allowPlainAuth {bool} allow sending the login where it is not protected: over plain
+ * @field allowInsecureAuth {bool} allow sending the login where it is not protected: over plain
  *   `http`, or over `https` with `skipVerify`; without it a login needs `https` with a verified
  *   certificate
+ * @field allowPlainAuth {bool} deprecated: the old name of `allowInsecureAuth`, which either
+ *   field allows
  * @field reverseBitOrder {bool} the scanner sends the 8 pixels of every byte of a `BlackAndWhite1`
  *   page in reverse order (the Epson ES-C380W): `scanpdf.scanToPdf` puts them in order. Nothing
  *   else reads it: `scan` and `scanToFiles` give the scanner's page, for `repair.repairPdf`
@@ -147,6 +149,7 @@ export def struct Options {
     maxPages as int,
     username as string,
     password as string,
+    allowInsecureAuth as bool,
     allowPlainAuth as bool,
     reverseBitOrder as bool
 };
@@ -857,13 +860,14 @@ func checkLogin(o as Options, scheme as string) {
             fail("the login contains a control character");
         }
     }
-    if ($scheme == "http" and not $o.allowPlainAuth) {
+    def allowed as bool init $o.allowInsecureAuth or $o.allowPlainAuth;
+    if ($scheme == "http" and not $allowed) {
         fail("refusing to send a login over plain http: use an https address, or set " +
-            "Options.allowPlainAuth");
+            "Options.allowInsecureAuth");
     }
-    if ($o.skipVerify and not $o.allowPlainAuth) {
+    if ($o.skipVerify and not $allowed) {
         fail("refusing to send a login to an unverified certificate: pin the scanner's in " +
-            "Options.caCert, or set Options.allowPlainAuth");
+            "Options.caCert, or set Options.allowInsecureAuth");
     }
 }
 
@@ -2473,9 +2477,9 @@ export func imageInfo(job as Job) as ImageInfo {
 /**
  * Scan, handing each page to `handler` as it arrives instead of keeping it:
  * `handler(page as Page, n as int)`, `n` counting from 1, its result ignored.
- * An error the handler throws stops the job, which is cancelled, and comes
- * back to the caller with its kind; if cancelling fails too, that is added to
- * its message.
+ * Whatever the handler throws stops the job, which is cancelled, and comes
+ * back to the caller; if cancelling fails too, that is added to the message of
+ * an error (a value of another type stays as it is).
  *
  * @param s {Scanner} the scanner
  * @param st {Settings} what to scan
@@ -2497,19 +2501,37 @@ export func scanEach(s as Scanner, st as Settings, handler as func) as int {
         }
         finish($job);
     } catch (e) {
-        def note as string init cancelNote($job, $e.kind);
-        if ($e.kind == "escl") {
-            throw withNote($e, $note);
+        # a handler may throw any value, one without a kind too
+        def kind as string init "";
+        try {
+            $kind = $e.kind;
+        } catch (noKind) {
+            $kind = "";
         }
-        if ($e.kind == "net") {
-            throw netWithNote($e, $note);
+        def note as string init cancelNote($job, $kind);
+        if ($note == "") {
+            throw $e;
         }
+        def own as EsclError;
+        def failed as net.NetError;
         def err as Error;
         try {
-            $err = $e;
-        } catch (notAnError) {
-            # a handler's own struct keeps its message
+            if ($kind == "escl") {
+                $own = $e;
+            } elseif ($kind == "net") {
+                $failed = $e;
+            } else {
+                $err = $e;
+            }
+        } catch (another) {
+            # a handler's own value stays as it is
             throw $e;
+        }
+        if ($kind == "escl") {
+            throw withNote($own, $note);
+        }
+        if ($kind == "net") {
+            throw netWithNote($failed, $note);
         }
         $err.message = $err.message + $note;
         throw $err;
